@@ -1,5 +1,6 @@
 import { BookOpen, BrainCircuit, CreditCard, LogOut, Shield, Star } from 'lucide-react';
 import type { AppRoute, UserProfile } from '../lib/types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   route: AppRoute;
@@ -66,8 +67,9 @@ export function Header({ route, onNavigate, user, isAdmin, onSignOut }: HeaderPr
             })}
           </nav>
 
-          {/* Zone 3: Single primary account action */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Zone 3: Install & account action */}
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
             <button
               type="button"
               onClick={onSignOut}

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <!-- Minimal open book / study notebook icon -->
+  <g transform="translate(256, 256)">
+    <!-- Left page -->
+    <path d="M-14,-82 C-42,-104 -88,-108 -126,-98 C-134,-96 -140,-89 -140,-80 L-140,86 C-140,95 -132,102 -123,100 C-88,92 -46,96 -14,114 Z" fill="#ffffff" />
+    <!-- Right page -->
+    <path d="M14,-82 C42,-104 88,-108 126,-98 C134,-96 140,-89 140,-80 L140,86 C140,95 132,102 123,100 C88,92 46,96 14,114 Z" fill="#f0fdf4" />
+    <!-- Center spine -->
+    <rect x="-10" y="-82" width="20" height="196" rx="10" fill="#047857" />
+    <!-- Clean notebook lines on left page -->
+    <rect x="-106" y="-48" width="66" height="12" rx="6" fill="#059669" opacity="0.28" />
+    <rect x="-106" y="-14" width="66" height="12" rx="6" fill="#059669" opacity="0.28" />
+    <rect x="-106" y="20" width="46" height="12" rx="6" fill="#059669" opacity="0.28" />
+    <!-- Clean notebook lines on right page -->
+    <rect x="40" y="-48" width="66" height="12" rx="6" fill="#059669" opacity="0.28" />
+    <rect x="40" y="-14" width="66" height="12" rx="6" fill="#059669" opacity="0.28" />
+    <rect x="40" y="20" width="46" height="12" rx="6" fill="#059669" opacity="0.28" />
+    <!-- Subtle bookmark ribbon on top-right -->
+    <path d="M62,-101 L92,-96 L92,-46 L77,-58 L62,-46 Z" fill="#fbbf24" />
+  </g>
+</svg>

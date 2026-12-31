@@ -97,8 +97,11 @@ export function getAuthErrorDetails(err: unknown): AuthErrorDetails {
   }
 
   if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
     return {
-      message: "Ce domaine n'est pas autorisé pour la connexion Google.",
+      message: host
+        ? `Le domaine « ${host} » n'est pas encore autorisé pour la connexion Google. Ajoutez-le dans Firebase Console → Authentication → Paramètres → Domaines autorisés.`
+        : "Ce domaine n'est pas autorisé pour la connexion Google. Ajoutez-le dans Firebase Console → Authentication → Paramètres → Domaines autorisés.",
       code,
       suggestRedirect: false,
       suggestExternalBrowser: false,

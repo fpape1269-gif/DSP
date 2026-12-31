@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, ShieldCheck, Clock, ArrowRight, ExternalLink, RefreshCw } from 'lucide-react';
 import { DEFAULT_SUBJECTS, SUBSCRIPTION_PRICE_FCFA, WAVE_PHONE_DISPLAY } from '../lib/constants';
 import type { AuthErrorDetails } from '../lib/firebase';
+import { PWAInstallButton } from './PWAInstallButton';
 import { SubjectIcon } from './SubjectIcon';
 
 interface AuthScreenProps {
@@ -119,6 +120,7 @@ export function AuthScreen({ onSignIn, onSignInRedirect, error }: AuthScreenProp
                   {loading ? 'Ouverture…' : 'Continuer avec Google'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
+                <PWAInstallButton variant="inline" />
               </div>
 
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-500 border-t border-slate-200 pt-5">

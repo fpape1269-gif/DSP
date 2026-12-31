@@ -14,6 +14,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
 import { LessonReaderView } from './components/LessonReaderView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { QuizView } from './components/QuizView';
 import { StudentLibraryView } from './components/StudentLibraryView';
 import { SubjectLessonsView } from './components/SubjectLessonsView';
@@ -346,11 +347,14 @@ function AppInner() {
 
   if (!fbUser) {
     return (
-      <AuthScreen
-        onSignIn={handleSignIn}
-        onSignInRedirect={handleSignInRedirect}
-        error={authError}
-      />
+      <>
+        <AuthScreen
+          onSignIn={handleSignIn}
+          onSignInRedirect={handleSignInRedirect}
+          error={authError}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -383,6 +387,7 @@ function AppInner() {
           onSaveProgress={handleSaveProgress}
           onOpenSubscription={() => handleNavigate('subscription')}
         />
+        <OfflineIndicator />
         {toast && (
           <div
             role="status"
@@ -489,6 +494,8 @@ function AppInner() {
           />
         )}
       </main>
+
+      <OfflineIndicator />
 
       {toast && (
         <div
