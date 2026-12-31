@@ -1,0 +1,576 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Trusted administrator account registered by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Student account profile, trial start timestamp, and subscription status. Contains PII (email) and must only be read by owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "trialStartedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["trial", "active", "expired"]
+        },
+        "subscriptionExpiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLessonId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastLessonTitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "lastSubjectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "trialStartedAt",
+        "subscriptionStatus",
+        "subscriptionExpiresAt",
+        "lastLessonId",
+        "lastLessonTitle",
+        "lastSubjectId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "School subject displayed as a card on the home page (SVT, GH, EC COM, GO, MATHS, MUSIQUE, etc.).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "color": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "name",
+        "description",
+        "color",
+        "icon",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Lesson metadata (title, summary, subject link, publish state). Protected full text & attachments live in content/main.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "hasPdf": {
+          "type": "boolean"
+        },
+        "hasImages": {
+          "type": "boolean"
+        },
+        "estimatedMinutes": {
+          "type": "integer"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "subjectId",
+        "title",
+        "description",
+        "published",
+        "order",
+        "hasPdf",
+        "hasImages",
+        "estimatedMinutes",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LessonContent": {
+      "title": "LessonContent",
+      "description": "Protected body text, image URLs, and PDF URLs for a lesson. Read requires admin or active trial/subscription.",
+      "type": "object",
+      "properties": {
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 100000
+        },
+        "images": {
+          "type": "array",
+          "description": "Up to 20 image attachment objects with title and https url."
+        },
+        "pdfs": {
+          "type": "array",
+          "description": "Up to 10 PDF attachment objects with title and https url."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lessonId", "body", "images", "pdfs", "updatedAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "A lesson bookmarked by a student.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "lessonId", "subjectId", "title", "createdAt"]
+    },
+    "ReadingHistory": {
+      "title": "ReadingHistory",
+      "description": "Tracks a student's recent reading progress for resuming lessons.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "scrollPercent": {
+          "type": "number"
+        },
+        "lastReadAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "lessonId",
+        "subjectId",
+        "title",
+        "scrollPercent",
+        "lastReadAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Manual Wave payment declaration awaiting admin validation. Never auto-activates subscriptions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "senderPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30
+        },
+        "waveReference": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["FCFA"]
+        },
+        "method": {
+          "type": "string",
+          "enum": ["wave"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "planDays": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "userEmail",
+        "userName",
+        "senderPhone",
+        "waveReference",
+        "amount",
+        "currency",
+        "method",
+        "status",
+        "planDays",
+        "note",
+        "createdAt",
+        "updatedAt",
+        "reviewedAt",
+        "reviewedBy"
+      ]
+    },
+    "LessonFile": {
+      "title": "LessonFile",
+      "description": "Metadata for a document, PDF, or image attached to a lesson (uploaded directly as chunked Firestore docs or linked externally).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["pdf", "image", "document"]
+        },
+        "sizeBytes": {
+          "type": "integer"
+        },
+        "chunkCount": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["upload", "link"]
+        },
+        "externalUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "lessonId",
+        "title",
+        "fileName",
+        "mimeType",
+        "kind",
+        "sizeBytes",
+        "chunkCount",
+        "source",
+        "externalUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LessonFileChunk": {
+      "title": "LessonFileChunk",
+      "description": "Single base64-encoded chunk (<= 750KB) of an uploaded lesson document.",
+      "type": "object",
+      "properties": {
+        "fileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 750000
+        }
+      },
+      "required": ["fileId", "index", "data"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Registry of trusted admin UIDs."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private student account profiles including trial start timestamp and subscription status."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "School subjects displayed on the home screen."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Lesson metadata (titles, descriptions, publish state)."
+    },
+    "/lessons/{lessonId}/content/{contentId}": {
+      "schema": { "$ref": "#/entities/LessonContent" },
+      "description": "Protected lesson body, image URLs, and PDF URLs gated by trial/subscription check."
+    },
+    "/lessons/{lessonId}/files/{fileId}": {
+      "schema": { "$ref": "#/entities/LessonFile" },
+      "description": "Protected lesson document attachments (PDF, Word, Excel, PowerPoint, images) gated by active trial/subscription."
+    },
+    "/lessons/{lessonId}/files/{fileId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/LessonFileChunk" },
+      "description": "Base64 binary chunks for uploaded lesson documents."
+    },
+    "/users/{userId}/favorites/{lessonId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Lessons saved as favorites by a student."
+    },
+    "/users/{userId}/history/{lessonId}": {
+      "schema": { "$ref": "#/entities/ReadingHistory" },
+      "description": "Student reading history and scroll progress for resuming lessons."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Manual Wave payment submissions awaiting admin verification."
+    }
+  }
+}

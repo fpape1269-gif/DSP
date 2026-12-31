@@ -1,0 +1,476 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { AdminDashboardView } from './components/AdminDashboardView';
+import { AuthScreen } from './components/AuthScreen';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { Header } from './components/Header';
+import { HomeView } from './components/HomeView';
+import { LessonReaderView } from './components/LessonReaderView';
+import { QuizView } from './components/QuizView';
+import { StudentLibraryView } from './components/StudentLibraryView';
+import { SubjectLessonsView } from './components/SubjectLessonsView';
+import { SubscriptionView } from './components/SubscriptionView';
+import { computeAccessSummary } from './lib/access';
+import { ADMIN_EMAIL } from './lib/constants';
+import {
+  addFavorite,
+  ensureUserProfile,
+  fetchFavorites,
+  fetchHistory,
+  fetchLessons,
+  fetchPayments,
+  fetchSubjects,
+  removeFavorite,
+  updateUserLastLesson,
+  upsertHistoryItem,
+} from './lib/db';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+  testConnection,
+} from './lib/firebase';
+import type {
+  AppRoute,
+  FavoriteItem,
+  HistoryItem,
+  Lesson,
+  PaymentRecord,
+  Subject,
+  UserProfile,
+  ViewMode,
+} from './lib/types';
+
+function AppInner() {
+  const [authReady, setAuthReady] = useState(false);
+  const [fbUser, setFbUser] = useState<User | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [route, setRoute] = useState<AppRoute>('home');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
+  const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+  const [previousRoute, setPreviousRoute] = useState<AppRoute>('home');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    try {
+      return (localStorage.getItem('dspdasp_view_mode') as ViewMode) === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const notify = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ message, tone });
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 3600);
+  }, []);
+
+  // Validate Firestore connectivity once on boot
+  useEffect(() => {
+    void testConnection();
+  }, []);
+
+  // Persist view mode preference locally
+  const handleViewModeChange = (mode: ViewMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('dspdasp_view_mode', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Subscribe to Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFbUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setProfile(null);
+        setIsAdmin(false);
+        setSubjects([]);
+        setLessons([]);
+        setFavorites([]);
+        setHistory([]);
+        setPayments([]);
+        setRoute('home');
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Live sync user profile + verify admin role against Firestore /admins/{uid}
+  const uid = fbUser?.uid ?? null;
+  const userEmail = fbUser?.email ?? null;
+  const userEmailVerified = fbUser?.emailVerified ?? false;
+
+  useEffect(() => {
+    if (!authReady || !uid || !fbUser) return undefined;
+
+    let cancelled = false;
+    let unsubProfile: (() => void) | undefined;
+
+    const init = async () => {
+      try {
+        await ensureUserProfile(fbUser);
+        if (cancelled) return;
+
+        let adminFlag =
+          userEmailVerified && userEmail?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+        if (!adminFlag) {
+          try {
+            const adminSnap = await getDoc(doc(db, 'admins', uid));
+            adminFlag = adminSnap.exists();
+          } catch {
+            adminFlag = false;
+          }
+        }
+        if (cancelled) return;
+        setIsAdmin(adminFlag);
+
+        // Real-time listener on own user profile so subscription activation updates immediately
+        unsubProfile = onSnapshot(
+          doc(db, 'users', uid),
+          (snap) => {
+            if (snap.exists()) {
+              setProfile(snap.data() as UserProfile);
+            }
+          },
+          (error) => {
+            handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+          },
+        );
+      } catch (err) {
+        console.error('Initialization error:', err);
+      }
+    };
+
+    void init();
+
+    return () => {
+      cancelled = true;
+      if (unsubProfile) unsubProfile();
+    };
+  }, [authReady, uid, userEmail, userEmailVerified, fbUser]);
+
+  const refreshData = useCallback(async () => {
+    if (!uid) return;
+    setLoadingData(true);
+    try {
+      const [subList, lesList, favList, histList, payList] = await Promise.all([
+        fetchSubjects(),
+        fetchLessons(isAdmin),
+        fetchFavorites(uid),
+        fetchHistory(uid),
+        fetchPayments(uid, isAdmin),
+      ]);
+      setSubjects(subList);
+      setLessons(lesList);
+      setFavorites(favList);
+      setHistory(histList);
+      setPayments(payList);
+    } catch (err) {
+      console.error('Data refresh error:', err);
+    } finally {
+      setLoadingData(false);
+    }
+  }, [uid, isAdmin]);
+
+  useEffect(() => {
+    if (!authReady || !uid || !profile) return;
+    void refreshData();
+  }, [authReady, uid, Boolean(profile), isAdmin, refreshData]);
+
+  // Live 1-second timer for trial countdown display
+  const access = useMemo(
+    () => computeAccessSummary(profile, isAdmin, nowMs),
+    [profile, isAdmin, nowMs],
+  );
+
+  useEffect(() => {
+    if (access.state !== 'trial') return undefined;
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [access.state]);
+
+  const handleSignIn = async () => {
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('popup-closed-by-user')) return;
+      setAuthError('Connexion impossible. Vérifiez votre navigateur et réessayez.');
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+  };
+
+  const handleNavigate = (target: AppRoute) => {
+    if (target === 'admin' && !isAdmin) return;
+    setRoute(target);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleOpenSubject = (subjectId: string) => {
+    setSelectedSubjectId(subjectId);
+    setRoute('subject');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleOpenLesson = (lessonId: string) => {
+    const lesson = lessons.find((l) => l.id === lessonId);
+    if (!lesson) return;
+    if (route !== 'lesson') {
+      setPreviousRoute(route);
+    }
+    setSelectedLessonId(lessonId);
+    setSelectedSubjectId(lesson.subjectId);
+    setRoute('lesson');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+
+    if (uid && access.hasAccess) {
+      void updateUserLastLesson(uid, lesson.id, lesson.title, lesson.subjectId).catch(() => {});
+      void upsertHistoryItem(uid, lesson, historyByLessonId[lesson.id]?.scrollPercent ?? 0)
+        .then(() => fetchHistory(uid).then(setHistory))
+        .catch(() => {});
+    }
+  };
+
+  const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.lessonId)), [favorites]);
+
+  const historyByLessonId = useMemo(() => {
+    const map: Record<string, HistoryItem> = {};
+    for (const h of history) map[h.lessonId] = h;
+    return map;
+  }, [history]);
+
+  const handleToggleFavorite = async (lesson: Lesson) => {
+    if (!uid) return;
+    const isFav = favoriteIds.has(lesson.id);
+    try {
+      if (isFav) {
+        await removeFavorite(uid, lesson.id);
+        setFavorites((prev) => prev.filter((f) => f.lessonId !== lesson.id));
+        notify('Retirée des favoris.', 'success');
+      } else {
+        await addFavorite(uid, lesson);
+        const updated = await fetchFavorites(uid);
+        setFavorites(updated);
+        notify('Ajoutée aux favoris.', 'success');
+      }
+    } catch {
+      notify('Impossible de mettre à jour les favoris.', 'error');
+    }
+  };
+
+  const handleSaveProgress = useCallback(
+    (scrollPercent: number) => {
+      if (!uid || !selectedLessonId) return;
+      const lesson = lessons.find((l) => l.id === selectedLessonId);
+      if (!lesson) return;
+      void upsertHistoryItem(uid, lesson, scrollPercent)
+        .then(() => fetchHistory(uid).then(setHistory))
+        .catch(() => {});
+    },
+    [uid, selectedLessonId, lessons],
+  );
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="text-center">
+          <p className="font-display text-xl font-bold text-slate-900 tracking-tight">DSP DASP</p>
+          <p className="text-xs text-slate-500 mt-2">Chargement…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!fbUser) {
+    return <AuthScreen onSignIn={handleSignIn} error={authError} />;
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="text-center">
+          <p className="font-display text-xl font-bold text-slate-900 tracking-tight">DSP DASP</p>
+          <p className="text-xs text-slate-500 mt-2">Préparation de votre espace d'étude…</p>
+        </div>
+      </div>
+    );
+  }
+
+  const selectedSubject = subjects.find((s) => s.id === selectedSubjectId);
+  const selectedLesson = lessons.find((l) => l.id === selectedLessonId);
+
+  // Full-screen distraction-free Lesson Reader
+  if (route === 'lesson' && selectedLesson) {
+    return (
+      <>
+        <LessonReaderView
+          lesson={selectedLesson}
+          subject={subjects.find((s) => s.id === selectedLesson.subjectId)}
+          isFavorite={favoriteIds.has(selectedLesson.id)}
+          initialScrollPercent={historyByLessonId[selectedLesson.id]?.scrollPercent ?? 0}
+          access={access}
+          onBack={() => handleNavigate(previousRoute === 'lesson' ? 'home' : previousRoute)}
+          onToggleFavorite={() => void handleToggleFavorite(selectedLesson)}
+          onSaveProgress={handleSaveProgress}
+          onOpenSubscription={() => handleNavigate('subscription')}
+        />
+        {toast && (
+          <div
+            role="status"
+            className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium border shadow-sm whitespace-nowrap ${
+              toast.tone === 'error'
+                ? 'bg-red-50 text-red-800 border-red-200'
+                : 'bg-slate-900 text-white border-slate-900'
+            }`}
+          >
+            {toast.message}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-white flex flex-col">
+      <Header
+        route={route}
+        onNavigate={handleNavigate}
+        user={profile}
+        isAdmin={isAdmin}
+        onSignOut={() => void handleSignOut()}
+      />
+
+      <main className="flex-1">
+        {loadingData && subjects.length === 0 && route === 'home' ? (
+          <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div key={n} className="h-40 rounded-xl border border-slate-200 bg-slate-50 animate-pulse" />
+              ))}
+            </div>
+          </div>
+        ) : route === 'subject' && selectedSubject ? (
+          <SubjectLessonsView
+            subject={selectedSubject}
+            lessons={lessons}
+            favoriteIds={favoriteIds}
+            historyByLessonId={historyByLessonId}
+            access={access}
+            isAdmin={isAdmin}
+            viewMode={viewMode}
+            onViewModeChange={handleViewModeChange}
+            onBack={() => handleNavigate('home')}
+            onOpenLesson={handleOpenLesson}
+            onToggleFavorite={(l) => void handleToggleFavorite(l)}
+            onOpenSubscription={() => handleNavigate('subscription')}
+          />
+        ) : route === 'favorites' ? (
+          <StudentLibraryView
+            mode="favorites"
+            subjects={subjects}
+            lessons={lessons}
+            favorites={favorites}
+            history={history}
+            access={access}
+            viewMode={viewMode}
+            onViewModeChange={handleViewModeChange}
+            onOpenLesson={handleOpenLesson}
+            onToggleFavorite={(l) => void handleToggleFavorite(l)}
+          />
+        ) : route === 'quiz' ? (
+          <QuizView
+            subjects={subjects}
+            lessons={lessons}
+            history={history}
+            access={access}
+            onOpenLesson={handleOpenLesson}
+            onOpenSubscription={() => handleNavigate('subscription')}
+          />
+        ) : route === 'subscription' ? (
+          <SubscriptionView
+            profile={profile}
+            access={access}
+            payments={payments}
+            onPaymentSubmitted={(created) => setPayments((prev) => [created, ...prev])}
+            onNotify={notify}
+          />
+        ) : route === 'admin' && isAdmin ? (
+          <AdminDashboardView
+            adminUid={fbUser.uid}
+            subjects={subjects}
+            lessons={lessons}
+            payments={payments}
+            onRefreshData={refreshData}
+            onNotify={notify}
+          />
+        ) : (
+          <HomeView
+            profile={profile}
+            subjects={subjects}
+            lessons={lessons}
+            history={history}
+            access={access}
+            isAdmin={isAdmin}
+            viewMode={viewMode}
+            onViewModeChange={handleViewModeChange}
+            onOpenSubject={handleOpenSubject}
+            onOpenLesson={handleOpenLesson}
+            onOpenSubscription={() => handleNavigate('subscription')}
+            onOpenAdmin={() => handleNavigate('admin')}
+          />
+        )}
+      </main>
+
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-medium border shadow-sm max-w-[calc(100vw-2rem)] text-center ${
+            toast.tone === 'error'
+              ? 'bg-red-50 text-red-800 border-red-200'
+              : 'bg-slate-900 text-white border-slate-900'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppInner />
+    </ErrorBoundary>
+  );
+}

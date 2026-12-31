@@ -1,0 +1,8 @@
+{
+  "name": "DSP DASP",
+  "description": "Application éducative moderne de type Notes pour consulter, apprendre et réviser vos leçons scolaires (SVT, GH, EC COM, GO, MATHS, MUSIQUE) avec accès sécurisé et paiement Wave.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

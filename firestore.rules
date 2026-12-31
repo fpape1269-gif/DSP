@@ -1,0 +1,521 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() >= 8 &&
+             url.size() <= 1000 &&
+             (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isOptionalUrl(url) {
+      return url is string && (
+        url == '' ||
+        (url.size() >= 8 && url.size() <= 1000 && (url.matches('^https://.*') || url.matches('^http://.*')))
+      );
+    }
+
+    // Bootstrapped single principal admin (verified email required) + trusted /admins/{uid} registry
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email.lower() == 'fpape1269@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Server-side 24h free trial OR active paid subscription check
+    function hasActiveAccessForUser(uid) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return exists(userPath) && (
+        (get(userPath).data.subscriptionStatus == 'active' &&
+         get(userPath).data.subscriptionExpiresAt != null &&
+         get(userPath).data.subscriptionExpiresAt > request.time) ||
+        (get(userPath).data.trialStartedAt != null &&
+         request.time < get(userPath).data.trialStartedAt + duration.value(24, 'h'))
+      );
+    }
+
+    function hasActiveAccess() {
+      return isSignedIn() && hasActiveAccessForUser(request.auth.uid);
+    }
+
+    function isLessonPublished(lessonId) {
+      let lessonPath = /databases/$(database)/documents/lessons/$(lessonId);
+      return exists(lessonPath) && get(lessonPath).data.published == true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (create + update, no existing()/diff() inside)
+    // -------------------------------------------------------------------------
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll([
+               'uid', 'email', 'displayName', 'photoURL',
+               'trialStartedAt', 'subscriptionStatus', 'subscriptionExpiresAt',
+               'lastLessonId', 'lastLessonTitle', 'lastSubjectId',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'uid', 'email', 'displayName', 'photoURL',
+               'trialStartedAt', 'subscriptionStatus', 'subscriptionExpiresAt',
+               'lastLessonId', 'lastLessonTitle', 'lastSubjectId',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.uid is string && data.uid == userId && isValidId(data.uid) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             isOptionalUrl(data.photoURL) &&
+             data.trialStartedAt is timestamp &&
+             data.subscriptionStatus is string &&
+             data.subscriptionStatus in ['trial', 'active', 'expired'] &&
+             (data.subscriptionExpiresAt == null || data.subscriptionExpiresAt is timestamp) &&
+             data.lastLessonId is string && data.lastLessonId.size() <= 128 &&
+             data.lastLessonTitle is string && data.lastLessonTitle.size() <= 200 &&
+             data.lastSubjectId is string && data.lastSubjectId.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSubject(data, subjectId) {
+      return data.keys().hasAll([
+               'id', 'code', 'name', 'description', 'color', 'icon', 'order', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'code', 'name', 'description', 'color', 'icon', 'order', 'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == subjectId && isValidId(data.id) &&
+             data.code is string && data.code.size() >= 1 && data.code.size() <= 24 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() <= 300 &&
+             data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$') &&
+             data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40 &&
+             data.order is int && data.order >= 0 && data.order <= 1000 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidLesson(data, lessonId) {
+      return data.keys().hasAll([
+               'id', 'subjectId', 'title', 'description', 'published',
+               'order', 'hasPdf', 'hasImages', 'estimatedMinutes',
+               'authorId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'subjectId', 'title', 'description', 'published',
+               'order', 'hasPdf', 'hasImages', 'estimatedMinutes',
+               'authorId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == lessonId && isValidId(data.id) &&
+             data.subjectId is string && isValidId(data.subjectId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.published is bool &&
+             data.order is int && data.order >= 0 && data.order <= 10000 &&
+             data.hasPdf is bool &&
+             data.hasImages is bool &&
+             data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 600 &&
+             data.authorId is string && isValidId(data.authorId) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidLessonContent(data, lessonId) {
+      return data.keys().hasAll(['lessonId', 'body', 'images', 'pdfs', 'updatedAt']) &&
+             data.keys().hasOnly(['lessonId', 'body', 'images', 'pdfs', 'updatedAt']) &&
+             data.lessonId is string && data.lessonId == lessonId && isValidId(data.lessonId) &&
+             data.body is string && data.body.size() <= 100000 &&
+             data.images is list && data.images.size() <= 20 &&
+             (data.images.size() == 0 || (
+               data.images[0] is map &&
+               data.images[0].keys().hasAll(['id', 'title', 'url']) &&
+               data.images[0].keys().hasOnly(['id', 'title', 'url']) &&
+               isValidId(data.images[0].id) &&
+               data.images[0].url is string && isValidUrl(data.images[0].url) &&
+               data.images[0].title is string && data.images[0].title.size() <= 200
+             )) &&
+             data.pdfs is list && data.pdfs.size() <= 10 &&
+             (data.pdfs.size() == 0 || (
+               data.pdfs[0] is map &&
+               data.pdfs[0].keys().hasAll(['id', 'title', 'url']) &&
+               data.pdfs[0].keys().hasOnly(['id', 'title', 'url']) &&
+               isValidId(data.pdfs[0].id) &&
+               data.pdfs[0].url is string && isValidUrl(data.pdfs[0].url) &&
+               data.pdfs[0].title is string && data.pdfs[0].title.size() <= 200
+             )) &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, lessonId) {
+      return data.keys().hasAll(['userId', 'lessonId', 'subjectId', 'title', 'createdAt']) &&
+             data.keys().hasOnly(['userId', 'lessonId', 'subjectId', 'title', 'createdAt']) &&
+             data.userId is string && data.userId == userId && data.userId == request.auth.uid &&
+             data.lessonId is string && data.lessonId == lessonId && isValidId(data.lessonId) &&
+             data.subjectId is string && isValidId(data.subjectId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidHistory(data, userId, lessonId) {
+      return data.keys().hasAll(['userId', 'lessonId', 'subjectId', 'title', 'scrollPercent', 'lastReadAt']) &&
+             data.keys().hasOnly(['userId', 'lessonId', 'subjectId', 'title', 'scrollPercent', 'lastReadAt']) &&
+             data.userId is string && data.userId == userId && data.userId == request.auth.uid &&
+             data.lessonId is string && data.lessonId == lessonId && isValidId(data.lessonId) &&
+             data.subjectId is string && isValidId(data.subjectId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             (data.scrollPercent is int || data.scrollPercent is float) &&
+             data.scrollPercent >= 0 && data.scrollPercent <= 100 &&
+             data.lastReadAt is timestamp;
+    }
+
+    function isValidPayment(data, paymentId) {
+      return data.keys().hasAll([
+               'id', 'userId', 'userEmail', 'userName', 'senderPhone', 'waveReference',
+               'amount', 'currency', 'method', 'status', 'planDays', 'note',
+               'createdAt', 'updatedAt', 'reviewedAt', 'reviewedBy'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'userId', 'userEmail', 'userName', 'senderPhone', 'waveReference',
+               'amount', 'currency', 'method', 'status', 'planDays', 'note',
+               'createdAt', 'updatedAt', 'reviewedAt', 'reviewedBy'
+             ]) &&
+             data.id is string && data.id == paymentId && isValidId(data.id) &&
+             data.userId is string && isValidId(data.userId) &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+             data.senderPhone is string && data.senderPhone.size() >= 6 && data.senderPhone.size() <= 30 &&
+             data.waveReference is string && data.waveReference.size() <= 100 &&
+             data.amount is int && data.amount == 300 &&
+             data.currency is string && data.currency == 'FCFA' &&
+             data.method is string && data.method == 'wave' &&
+             data.status is string && data.status in ['pending', 'approved', 'rejected'] &&
+             data.planDays is int && data.planDays == 30 &&
+             data.note is string && data.note.size() <= 400 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             (data.reviewedAt == null || data.reviewedAt is timestamp) &&
+             (data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 128));
+    }
+
+    function isValidLessonFile(data, lessonId, fileId) {
+      return data.keys().hasAll([
+               'id', 'lessonId', 'title', 'fileName', 'mimeType', 'kind',
+               'sizeBytes', 'chunkCount', 'source', 'externalUrl',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id', 'lessonId', 'title', 'fileName', 'mimeType', 'kind',
+               'sizeBytes', 'chunkCount', 'source', 'externalUrl',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == fileId && isValidId(data.id) &&
+             data.lessonId is string && data.lessonId == lessonId && isValidId(data.lessonId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+             data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 150 &&
+             data.kind is string && data.kind in ['pdf', 'image', 'document'] &&
+             data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 5242880 &&
+             data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 16 &&
+             data.source is string && data.source in ['upload', 'link'] &&
+             isOptionalUrl(data.externalUrl) &&
+             (data.source == 'upload' || isValidUrl(data.externalUrl)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidLessonFileChunk(data, fileId) {
+      return data.keys().hasAll(['fileId', 'index', 'data']) &&
+             data.keys().hasOnly(['fileId', 'index', 'data']) &&
+             data.fileId is string && data.fileId == fileId && isValidId(data.fileId) &&
+             data.index is int && data.index >= 0 && data.index <= 16 &&
+             data.data is string && data.data.size() >= 1 && data.data.size() <= 750000;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Admins registry (read-only to self or admin; managed via Firebase Console)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Users (PII isolated: owner or admin only; delete denied to block trial reset)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedEmail() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUser(incoming(), userId) &&
+                       incoming().email == request.auth.token.email &&
+                       incoming().trialStartedAt == request.time &&
+                       incoming().subscriptionStatus == 'trial' &&
+                       incoming().subscriptionExpiresAt == null &&
+                       incoming().lastLessonId == '' &&
+                       incoming().lastLessonTitle == '' &&
+                       incoming().lastSubjectId == '' &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedEmail() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming(), userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       incoming().trialStartedAt == existing().trialStartedAt &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time && (
+                         // Action: Student updates profile display or resume bookmark
+                         (isOwner(userId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'photoURL', 'lastLessonId', 'lastLessonTitle', 'lastSubjectId', 'updatedAt'
+                          ])) ||
+                         // Action: Admin activates/expires student subscription after verifying Wave payment
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'subscriptionStatus', 'subscriptionExpiresAt', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if false;
+
+      // Student favorites subcollection
+      match /favorites/{lessonId} {
+        allow get: if isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedEmail() &&
+                         isValidId(userId) &&
+                         isValidId(lessonId) &&
+                         isOwner(userId) &&
+                         isValidFavorite(incoming(), userId, lessonId) &&
+                         incoming().createdAt == request.time &&
+                         exists(/databases/$(database)/documents/lessons/$(lessonId));
+        allow update: if false;
+        allow delete: if isVerifiedEmail() && isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+      }
+
+      // Student reading history subcollection
+      match /history/{lessonId} {
+        allow get: if isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedEmail() &&
+                         isValidId(userId) &&
+                         isValidId(lessonId) &&
+                         isOwner(userId) &&
+                         isValidHistory(incoming(), userId, lessonId) &&
+                         incoming().lastReadAt == request.time &&
+                         exists(/databases/$(database)/documents/lessons/$(lessonId));
+        allow update: if isVerifiedEmail() &&
+                         isValidId(userId) &&
+                         isValidId(lessonId) &&
+                         isOwner(userId) &&
+                         isValidHistory(incoming(), userId, lessonId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().lessonId == existing().lessonId &&
+                         incoming().lastReadAt == request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'subjectId', 'title', 'scrollPercent', 'lastReadAt'
+                         ]);
+        allow delete: if isVerifiedEmail() && isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+      }
+    }
+
+    // Subjects (readable by authenticated students, writable strictly by admin)
+    match /subjects/{subjectId} {
+      allow get: if isSignedIn() && isValidId(subjectId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(subjectId) &&
+                       isValidSubject(incoming(), subjectId) &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+                       isValidId(subjectId) &&
+                       isValidSubject(incoming(), subjectId) &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'code', 'name', 'description', 'color', 'icon', 'order', 'updatedAt'
+                       ]);
+      allow delete: if isAdmin() && isValidId(subjectId);
+    }
+
+    // Lesson metadata (students can only read published lessons; admin manages all)
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId) && (isAdmin() || (isSignedIn() && existing().published == true));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.published == true);
+      allow create: if isAdmin() &&
+                       isValidId(lessonId) &&
+                       isValidLesson(incoming(), lessonId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       exists(/databases/$(database)/documents/subjects/$(incoming().subjectId));
+      allow update: if isAdmin() &&
+                       isValidId(lessonId) &&
+                       isValidLesson(incoming(), lessonId) &&
+                       incoming().id == existing().id &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'subjectId', 'title', 'description', 'published',
+                         'order', 'hasPdf', 'hasImages', 'estimatedMinutes', 'updatedAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/subjects/$(incoming().subjectId));
+      allow delete: if isAdmin() && isValidId(lessonId);
+
+      // Protected lesson body & files (strictly gated by active trial/subscription or admin)
+      match /content/{contentId} {
+        allow get: if isValidId(lessonId) &&
+                      isValidId(contentId) &&
+                      (isAdmin() || (hasActiveAccess() && isLessonPublished(lessonId)));
+        allow list: if isValidId(lessonId) && isAdmin();
+        allow create: if isAdmin() &&
+                         isValidId(lessonId) &&
+                         isValidId(contentId) &&
+                         contentId == 'main' &&
+                         isValidLessonContent(incoming(), lessonId) &&
+                         incoming().updatedAt == request.time &&
+                         exists(/databases/$(database)/documents/lessons/$(lessonId));
+        allow update: if isAdmin() &&
+                         isValidId(lessonId) &&
+                         isValidId(contentId) &&
+                         contentId == 'main' &&
+                         isValidLessonContent(incoming(), lessonId) &&
+                         incoming().lessonId == existing().lessonId &&
+                         incoming().updatedAt == request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'body', 'images', 'pdfs', 'updatedAt'
+                         ]);
+        allow delete: if isAdmin() && isValidId(lessonId) && isValidId(contentId);
+      }
+
+      // Protected lesson document attachments (PDF, Word, Excel, PowerPoint, images)
+      match /files/{fileId} {
+        allow get: if isValidId(lessonId) &&
+                      isValidId(fileId) &&
+                      (isAdmin() || (hasActiveAccess() && isLessonPublished(lessonId)));
+        allow list: if isValidId(lessonId) &&
+                       (isAdmin() || (hasActiveAccess() && isLessonPublished(lessonId)));
+        allow create: if isAdmin() &&
+                         isValidId(lessonId) &&
+                         isValidId(fileId) &&
+                         isValidLessonFile(incoming(), lessonId, fileId) &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time &&
+                         exists(/databases/$(database)/documents/lessons/$(lessonId));
+        allow update: if isAdmin() &&
+                         isValidId(lessonId) &&
+                         isValidId(fileId) &&
+                         isValidLessonFile(incoming(), lessonId, fileId) &&
+                         incoming().id == existing().id &&
+                         incoming().lessonId == existing().lessonId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'updatedAt'
+                         ]);
+        allow delete: if isAdmin() && isValidId(lessonId) && isValidId(fileId);
+
+        match /chunks/{chunkId} {
+          allow get: if isValidId(lessonId) &&
+                        isValidId(fileId) &&
+                        isValidId(chunkId) &&
+                        (isAdmin() || (hasActiveAccess() && isLessonPublished(lessonId)));
+          allow list: if isValidId(lessonId) &&
+                         isValidId(fileId) &&
+                         (isAdmin() || (hasActiveAccess() && isLessonPublished(lessonId)));
+          allow create: if isAdmin() &&
+                           isValidId(lessonId) &&
+                           isValidId(fileId) &&
+                           isValidId(chunkId) &&
+                           isValidLessonFileChunk(incoming(), fileId) &&
+                           exists(/databases/$(database)/documents/lessons/$(lessonId)/files/$(fileId));
+          allow update: if false;
+          allow delete: if isAdmin() && isValidId(lessonId) && isValidId(fileId) && isValidId(chunkId);
+        }
+      }
+    }
+
+    // Manual Wave payment declarations (no client-side approval allowed!)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isVerifiedEmail() &&
+                       isValidId(paymentId) &&
+                       isValidPayment(incoming(), paymentId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().userEmail == request.auth.token.email &&
+                       incoming().status == 'pending' &&
+                       incoming().reviewedAt == null &&
+                       incoming().reviewedBy == null &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       exists(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      allow update: if isAdmin() &&
+                       isValidId(paymentId) &&
+                       isValidPayment(incoming(), paymentId) &&
+                       incoming().id == existing().id &&
+                       incoming().userId == existing().userId &&
+                       incoming().userEmail == existing().userEmail &&
+                       incoming().amount == existing().amount &&
+                       incoming().currency == existing().currency &&
+                       incoming().method == existing().method &&
+                       incoming().planDays == existing().planDays &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().reviewedAt == request.time &&
+                       incoming().reviewedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'note', 'reviewedAt', 'reviewedBy', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+  }
+}
