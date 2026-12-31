@@ -179,38 +179,15 @@ export function HomeView({
             />
           </div>
 
-          <div
-            className="flex items-center p-1 rounded-xl sm:rounded-lg bg-slate-100 shrink-0"
-            role="group"
-            aria-label="Mode d'affichage"
+          <button
+            type="button"
+            onClick={() => onViewModeChange(viewMode === 'grid' ? 'list' : 'grid')}
+            title={viewMode === 'grid' ? 'Passer en vue liste' : 'Passer en vue grille'}
+            aria-label={viewMode === 'grid' ? 'Passer en vue liste' : 'Passer en vue grille'}
+            className="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center rounded-xl sm:rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-emerald-700 hover:border-emerald-300 active:scale-[0.97] transition-all cursor-pointer shrink-0"
           >
-            <button
-              type="button"
-              onClick={() => onViewModeChange('grid')}
-              title="Affichage en grille"
-              aria-pressed={viewMode === 'grid'}
-              className={`min-h-[38px] min-w-[38px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-lg sm:rounded-md transition-colors cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-white text-emerald-700 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewModeChange('list')}
-              title="Affichage en liste"
-              aria-pressed={viewMode === 'list'}
-              className={`min-h-[38px] min-w-[38px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-lg sm:rounded-md transition-colors cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-white text-emerald-700 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <List className="w-4 h-4" />
-            </button>
-          </div>
+            {viewMode === 'grid' ? <List className="w-4 h-4" /> : <LayoutGrid className="w-4 h-4" />}
+          </button>
         </div>
       </div>
 

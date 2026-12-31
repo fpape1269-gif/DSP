@@ -68,11 +68,13 @@ export function AdminDashboardView({
   // Subject form state
   const [subjectModal, setSubjectModal] = useState<Subject | 'new' | null>(null);
   const [subCode, setSubCode] = useState('');
+  const [subCodeTouched, setSubCodeTouched] = useState(false);
   const [subName, setSubName] = useState('');
   const [subDesc, setSubDesc] = useState('');
   const [subColor, setSubColor] = useState(SUBJECT_COLOR_PALETTE[0].value);
   const [subIcon, setSubIcon] = useState('leaf');
   const [subOrder, setSubOrder] = useState(subjects.length + 1);
+  const [subjectError, setSubjectError] = useState<string | null>(null);
 
   const pendingPaymentsCount = useMemo(
     () => payments.filter((p) => p.status === 'pending').length,
@@ -100,8 +102,10 @@ export function AdminDashboardView({
   }, [tab, onNotify]);
 
   const openSubjectModal = (target: Subject | 'new') => {
+    setSubjectError(null);
     if (target === 'new') {
       setSubCode('');
+      setSubCodeTouched(false);
       setSubName('');
       setSubDesc('');
       setSubColor(SUBJECT_COLOR_PALETTE[subjects.length % SUBJECT_COLOR_PALETTE.length].value);
@@ -109,6 +113,7 @@ export function AdminDashboardView({
       setSubOrder(subjects.length + 1);
     } else {
       setSubCode(target.code);
+      setSubCodeTouched(true);
       setSubName(target.name);
       setSubDesc(target.description);
       setSubColor(target.color);
@@ -118,16 +123,33 @@ export function AdminDashboardView({
     setSubjectModal(target);
   };
 
+  const handleSubjectNameChange = (value: string) => {
+    setSubName(value);
+    if (subjectModal === 'new' && !subCodeTouched) {
+      const autoCode = value
+        .trim()
+        .toUpperCase()
+        .slice(0, LIMITS.subjectCodeMax);
+      setSubCode(autoCode);
+    }
+  };
+
   const handleSaveSubject = async (e: FormEvent) => {
     e.preventDefault();
-    if (!subName.trim() || !subCode.trim()) return;
+    setSubjectError(null);
+    const finalName = subName.trim();
+    const finalCode = (subCode.trim() || finalName).slice(0, LIMITS.subjectCodeMax);
+    if (!finalName || !finalCode) {
+      setSubjectError('Veuillez saisir le nom de la matière.');
+      return;
+    }
     setBusyId('subject-form');
     try {
       await saveSubject(
         {
-          id: subjectModal === 'new' ? subCode : subjectModal?.id,
-          code: subCode,
-          name: subName,
+          id: subjectModal === 'new' ? finalCode : subjectModal?.id,
+          code: finalCode,
+          name: finalName,
           description: subDesc,
           color: subColor,
           icon: subIcon,
@@ -137,12 +159,19 @@ export function AdminDashboardView({
       );
       await onRefreshData();
       setSubjectModal(null);
-      onNotify(subjectModal === 'new' ? 'Matière ajoutée.' : 'Matière mise à jour.', 'success');
+      setSubjectError(null);
+      onNotify(
+        subjectModal === 'new'
+          ? `Matière « ${finalName} » ajoutée.`
+          : `Matière « ${finalName} » mise à jour.`,
+        'success',
+      );
     } catch (err) {
       const msg =
         err instanceof Error && !err.message.startsWith('{')
           ? err.message
-          : "Erreur lors de l'enregistrement de la matière.";
+          : "Erreur lors de l'enregistrement de la matière. Vérifiez vos droits d'administrateur.";
+      setSubjectError(msg);
       onNotify(msg, 'error');
     } finally {
       setBusyId(null);
@@ -285,10 +314,10 @@ export function AdminDashboardView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10 pb-24 md:pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-slate-200 mb-7">
+    <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-10 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-16">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-200 mb-6 sm:mb-7">
         <div>
-          <h1 className="font-display text-3xl font-bold text-slate-900 tracking-tight">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
             Espace administrateur
           </h1>
           <p className="text-sm text-slate-600 mt-1">
@@ -296,25 +325,34 @@ export function AdminDashboardView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {tab === 'lessons' && subjects.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openSubjectModal('new')}
+            className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-4 py-2 rounded-xl sm:rounded-lg text-sm font-medium active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap ${
+              tab === 'subjects'
+                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'border border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
+            }`}
+          >
+            <Plus className="w-4 h-4" />
+            Nouvelle matière
+          </button>
+          {subjects.length > 0 && (
             <button
               type="button"
-              onClick={() => setEditingLesson(null)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
+              onClick={() => {
+                setFocusDocsOnEdit(false);
+                setEditingLesson(null);
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-4 py-2 rounded-xl sm:rounded-lg text-sm font-medium active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap ${
+                tab === 'subjects'
+                  ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  : 'bg-emerald-600 text-white hover:bg-emerald-700'
+              }`}
             >
               <Plus className="w-4 h-4" />
               Nouvelle leçon
-            </button>
-          )}
-          {tab === 'subjects' && (
-            <button
-              type="button"
-              onClick={() => openSubjectModal('new')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              Nouvelle matière
             </button>
           )}
         </div>
@@ -531,11 +569,24 @@ export function AdminDashboardView({
 
       {/* TAB 2: SUBJECTS */}
       {tab === 'subjects' && (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => openSubjectModal('new')}
+            className="min-h-[140px] rounded-2xl sm:rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 hover:bg-emerald-50 hover:border-emerald-400 active:scale-[0.99] p-5 flex flex-col items-center justify-center gap-2 text-emerald-800 transition-all cursor-pointer"
+          >
+            <span className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
+              <Plus className="w-5 h-5" />
+            </span>
+            <span className="font-display text-sm font-semibold">Ajouter une matière</span>
+            <span className="text-xs text-emerald-700/80">
+              Nom, code, couleur et icône
+            </span>
+          </button>
           {subjects.map((subject) => (
             <div
               key={subject.id}
-              className="rounded-xl border border-slate-200 bg-white p-5 flex flex-col gap-3"
+              className="rounded-2xl sm:rounded-xl border border-slate-200 bg-white p-5 flex flex-col gap-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <SubjectIcon icon={subject.icon} color={subject.color} size="md" />
@@ -544,7 +595,7 @@ export function AdminDashboardView({
                     type="button"
                     onClick={() => openSubjectModal(subject)}
                     aria-label="Modifier la matière"
-                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
@@ -558,7 +609,7 @@ export function AdminDashboardView({
                       })
                     }
                     aria-label="Supprimer la matière"
-                    className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -739,18 +790,22 @@ export function AdminDashboardView({
         </div>
       )}
 
-      {/* Subject Create/Edit Modal */}
+      {/* Subject Create/Edit Bottom Sheet (Mobile) / Modal (Desktop) */}
       {subjectModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/50 p-4 flex items-center justify-center"
+          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] p-0 sm:p-4 flex items-end sm:items-center justify-center"
           onClick={() => setSubjectModal(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-6"
+            className="w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-white border-t sm:border border-slate-200 p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
+            <div
+              aria-hidden="true"
+              className="sm:hidden w-10 h-1 rounded-full bg-slate-300 mx-auto mb-4"
+            />
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 {subjectModal === 'new' ? 'Nouvelle matière' : 'Modifier la matière'}
@@ -758,25 +813,53 @@ export function AdminDashboardView({
               <button
                 type="button"
                 onClick={() => setSubjectModal(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {subjectError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+              >
+                {subjectError}
+              </div>
+            )}
+
             <form onSubmit={handleSaveSubject} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nom de la matière *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={subName}
+                  onChange={(e) => handleSubjectNameChange(e.target.value)}
+                  maxLength={LIMITS.subjectNameMax}
+                  placeholder="Ex. Physique-Chimie, Anglais, SVT…"
+                  className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Code *
+                    Code court *
                   </label>
                   <input
                     type="text"
                     required
                     value={subCode}
-                    onChange={(e) => setSubCode(e.target.value)}
+                    onChange={(e) => {
+                      setSubCodeTouched(true);
+                      setSubCode(e.target.value);
+                    }}
                     maxLength={LIMITS.subjectCodeMax}
-                    placeholder="Ex. SVT"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    placeholder="Ex. PC"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   />
                 </div>
                 <div>
@@ -789,23 +872,9 @@ export function AdminDashboardView({
                     max={1000}
                     value={subOrder}
                     onChange={(e) => setSubOrder(Number(e.target.value) || 0)}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   />
                 </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Nom affiché *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={subName}
-                  onChange={(e) => setSubName(e.target.value)}
-                  maxLength={LIMITS.subjectNameMax}
-                  placeholder="Ex. SVT"
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -817,22 +886,22 @@ export function AdminDashboardView({
                   onChange={(e) => setSubDesc(e.target.value)}
                   maxLength={LIMITS.subjectDescMax}
                   placeholder="Courte présentation de la matière…"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 resize-none"
+                  className="w-full px-3 py-2 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-none"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-3 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
                     Couleur
                   </label>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-2">
                     {SUBJECT_COLOR_PALETTE.map((c) => (
                       <button
                         key={c.value}
                         type="button"
                         title={c.label}
                         onClick={() => setSubColor(c.value)}
-                        className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                        className={`w-8 h-8 sm:w-6 sm:h-6 rounded-full cursor-pointer transition-transform ${
                           subColor === c.value ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : ''
                         }`}
                         style={{ backgroundColor: c.value }}
@@ -841,13 +910,13 @@ export function AdminDashboardView({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
                     Icône
                   </label>
                   <select
                     value={subIcon}
                     onChange={(e) => setSubIcon(e.target.value)}
-                    className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   >
                     {SUBJECT_ICON_OPTIONS.map((ic) => (
                       <option key={ic.id} value={ic.id}>
@@ -857,20 +926,24 @@ export function AdminDashboardView({
                   </select>
                 </div>
               </div>
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setSubjectModal(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl sm:rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={busyId === 'subject-form'}
-                  className="px-5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[48px] sm:min-h-0 px-5 py-2.5 sm:py-2 rounded-xl sm:rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer"
                 >
-                  Enregistrer
+                  {busyId === 'subject-form'
+                    ? 'Enregistrement…'
+                    : subjectModal === 'new'
+                      ? 'Ajouter la matière'
+                      : 'Enregistrer'}
                 </button>
               </div>
             </form>

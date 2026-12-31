@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -33,10 +35,13 @@ import {
 import {
   auth,
   db,
+  getAuthErrorDetails,
   googleProvider,
   handleFirestoreError,
+  isInIframe,
   OperationType,
   testConnection,
+  type AuthErrorDetails,
 } from './lib/firebase';
 import type {
   AppRoute,
@@ -52,7 +57,8 @@ import type {
 function AppInner() {
   const [authReady, setAuthReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<AuthErrorDetails | null>(null);
+  const signInInFlightRef = useRef(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -100,12 +106,19 @@ function AppInner() {
     }
   };
 
-  // Subscribe to Auth state
+  // Subscribe to Auth state & process any redirect sign-in result
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      const details = getAuthErrorDetails(err);
+      if (details.message) setAuthError(details);
+    });
+
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setFbUser(user);
       setAuthReady(true);
-      if (!user) {
+      if (user) {
+        setAuthError(null);
+      } else {
         setProfile(null);
         setIsAdmin(false);
         setSubjects([]);
@@ -216,13 +229,33 @@ function AppInner() {
   }, [access.state]);
 
   const handleSignIn = async () => {
+    if (signInInFlightRef.current) return;
+    signInInFlightRef.current = true;
     setAuthError(null);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user')) return;
-      setAuthError('Connexion impossible. Vérifiez votre navigateur et réessayez.');
+      const details = getAuthErrorDetails(err);
+      if (details.message) {
+        setAuthError(details);
+      }
+    } finally {
+      signInInFlightRef.current = false;
+    }
+  };
+
+  const handleSignInRedirect = async () => {
+    if (signInInFlightRef.current || isInIframe()) return;
+    signInInFlightRef.current = true;
+    setAuthError(null);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const details = getAuthErrorDetails(err);
+      if (details.message) {
+        setAuthError({ ...details, suggestRedirect: false });
+      }
+      signInInFlightRef.current = false;
     }
   };
 
@@ -312,7 +345,13 @@ function AppInner() {
   }
 
   if (!fbUser) {
-    return <AuthScreen onSignIn={handleSignIn} error={authError} />;
+    return (
+      <AuthScreen
+        onSignIn={handleSignIn}
+        onSignInRedirect={handleSignInRedirect}
+        error={authError}
+      />
+    );
   }
 
   if (!profile) {
