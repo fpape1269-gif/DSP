@@ -22,6 +22,7 @@ import {
 } from '../lib/constants';
 import { submitWavePayment } from '../lib/db';
 import type { PaymentRecord, UserProfile } from '../lib/types';
+import waveBannerImg from '../assets/images/dsp_wave_banner_1798748365156.jpg';
 import { LIMITS, validatePhoneInput } from '../lib/validation';
 
 interface SubscriptionViewProps {
@@ -188,7 +189,7 @@ export function SubscriptionView({
         <div className="lg:col-span-5 rounded-2xl border border-slate-200 overflow-hidden bg-slate-50/60 flex flex-col">
           <div className="h-44 overflow-hidden bg-white border-b border-slate-200">
             <img
-              src="/src/assets/images/dsp_wave_banner_1798748365156.jpg"
+              src={waveBannerImg}
               alt="Pass abonnement DSP DASP"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"

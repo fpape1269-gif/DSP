@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, ShieldCheck, Clock, ArrowRight, ExternalLink, RefreshCw } from 'lucide-react';
 import { DEFAULT_SUBJECTS, SUBSCRIPTION_PRICE_FCFA, WAVE_PHONE_DISPLAY } from '../lib/constants';
 import type { AuthErrorDetails } from '../lib/firebase';
+import studyDeskImg from '../assets/images/dsp_study_desk_1798748364933.jpg';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SubjectIcon } from './SubjectIcon';
 
@@ -143,7 +144,7 @@ export function AuthScreen({ onSignIn, onSignInRedirect, error }: AuthScreenProp
             <div className="lg:col-span-6 flex">
               <div className="w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 min-h-[260px] lg:min-h-full relative">
                 <img
-                  src="/src/assets/images/dsp_study_desk_1798748364933.jpg"
+                  src={studyDeskImg}
                   alt="Bureau d'étude lumineux avec cahier ouvert et stylo vert émeraude"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"

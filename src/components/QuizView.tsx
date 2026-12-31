@@ -175,6 +175,11 @@ export function QuizView({
       };
 
       if (!response.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
+        if ((response.status === 404 || response.status === 405) && !data.error) {
+          throw new Error(
+            "Le Quiz IA nécessite le serveur de l'application (il n'est pas disponible sur l'hébergement statique GitHub Pages).",
+          );
+        }
         throw new Error(
           data.error || "Impossible de générer les questions pour cette leçon pour le moment.",
         );
@@ -243,6 +248,11 @@ export function QuizView({
       };
 
       if (!response.ok) {
+        if ((response.status === 404 || response.status === 405) && !data.error) {
+          throw new Error(
+            "La correction IA nécessite le serveur de l'application (elle n'est pas disponible sur l'hébergement statique GitHub Pages).",
+          );
+        }
         throw new Error(data.error || "Impossible d'évaluer votre réponse.");
       }
 
