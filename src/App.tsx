@@ -61,6 +61,9 @@ function AppInner() {
   const [authError, setAuthError] = useState<AuthErrorDetails | null>(null);
   const signInInFlightRef = useRef(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSlow, setProfileSlow] = useState(false);
+  const [profileRetryTick, setProfileRetryTick] = useState(0);
   const [isAdmin, setIsAdmin] = useState(false);
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -121,6 +124,8 @@ function AppInner() {
         setAuthError(null);
       } else {
         setProfile(null);
+        setProfileError(null);
+        setProfileSlow(false);
         setIsAdmin(false);
         setSubjects([]);
         setLessons([]);
@@ -143,39 +148,98 @@ function AppInner() {
 
     let cancelled = false;
     let unsubProfile: (() => void) | undefined;
+    let timeoutId: number | undefined;
+    let slowTimerId: number | undefined;
+
+    setProfileError(null);
+    setProfileSlow(false);
+
+    // Warn user if Firestore takes more than 6s so they never feel stuck
+    slowTimerId = window.setTimeout(() => {
+      if (!cancelled) setProfileSlow(true);
+    }, 6000);
 
     const init = async () => {
       try {
-        await ensureUserProfile(fbUser);
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeoutId = window.setTimeout(() => {
+            reject(new Error('TIMEOUT_PROFILE_LOAD'));
+          }, 15000);
+        });
+
+        const loadedProfile = await Promise.race([
+          ensureUserProfile(fbUser),
+          timeoutPromise,
+        ]);
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+        if (slowTimerId !== undefined) window.clearTimeout(slowTimerId);
         if (cancelled) return;
 
-        let adminFlag =
+        // Immediately set admin flag when verified email matches the principal admin
+        const isPrimaryAdmin =
           userEmailVerified && userEmail?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
-        if (!adminFlag) {
-          try {
-            const adminSnap = await getDoc(doc(db, 'admins', uid));
-            adminFlag = adminSnap.exists();
-          } catch {
-            adminFlag = false;
-          }
+        setIsAdmin(isPrimaryAdmin);
+
+        // Render app immediately instead of blocking on onSnapshot delivery
+        setProfile(loadedProfile);
+        setProfileSlow(false);
+        setProfileError(null);
+
+        // Check /admins/{uid} registry in background for non-primary admins
+        if (!isPrimaryAdmin) {
+          void getDoc(doc(db, 'admins', uid))
+            .then((adminSnap) => {
+              if (!cancelled && adminSnap.exists()) {
+                setIsAdmin(true);
+              }
+            })
+            .catch(() => {
+              // ignore: non-admin user
+            });
         }
-        if (cancelled) return;
-        setIsAdmin(adminFlag);
 
         // Real-time listener on own user profile so subscription activation updates immediately
         unsubProfile = onSnapshot(
           doc(db, 'users', uid),
           (snap) => {
-            if (snap.exists()) {
+            if (!cancelled && snap.exists()) {
               setProfile(snap.data() as UserProfile);
             }
           },
           (error) => {
-            handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+            console.error('Profile snapshot error:', OperationType.GET, `users/${uid}`, error);
           },
         );
       } catch (err) {
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+        if (slowTimerId !== undefined) window.clearTimeout(slowTimerId);
+        if (cancelled) return;
+
+        const raw = err instanceof Error ? err.message : String(err ?? '');
+        const lower = raw.toLowerCase();
         console.error('Initialization error:', err);
+
+        if (raw === 'TIMEOUT_PROFILE_LOAD') {
+          setProfileError(
+            "La connexion à la base de données met trop de temps. Vérifiez votre connexion Internet puis cliquez sur « Réessayer ».",
+          );
+        } else if (lower.includes('quota')) {
+          setProfileError(
+            'Le quota quotidien de la base de données est temporairement atteint. Réessayez plus tard.',
+          );
+        } else if (lower.includes('offline') || lower.includes('network') || lower.includes('unavailable')) {
+          setProfileError(
+            'Impossible de joindre le serveur. Vérifiez votre connexion Internet et réessayez.',
+          );
+        } else if (lower.includes('permission') || lower.includes('insufficient')) {
+          setProfileError(
+            "Accès refusé lors de la création de votre profil. Vérifiez que votre adresse e-mail Google est vérifiée, ou reconnectez-vous.",
+          );
+        } else {
+          setProfileError(
+            "Impossible de préparer votre espace d'étude pour le moment. Cliquez sur « Réessayer ».",
+          );
+        }
       }
     };
 
@@ -183,9 +247,11 @@ function AppInner() {
 
     return () => {
       cancelled = true;
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      if (slowTimerId !== undefined) window.clearTimeout(slowTimerId);
       if (unsubProfile) unsubProfile();
     };
-  }, [authReady, uid, userEmail, userEmailVerified, fbUser]);
+  }, [authReady, uid, userEmail, userEmailVerified, fbUser, profileRetryTick]);
 
   const refreshData = useCallback(async () => {
     if (!uid) return;
@@ -360,12 +426,63 @@ function AppInner() {
 
   if (!profile) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="text-center">
-          <p className="font-display text-xl font-bold text-slate-900 tracking-tight">DSP DASP</p>
-          <p className="text-xs text-slate-500 mt-2">Préparation de votre espace d'étude…</p>
+      <>
+        <div className="min-h-screen bg-white flex items-center justify-center px-5">
+          <div className="w-full max-w-sm text-center">
+            <p className="font-display text-xl font-bold text-slate-900 tracking-tight">DSP DASP</p>
+            {profileError ? (
+              <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800 space-y-3">
+                <p className="leading-relaxed">{profileError}</p>
+                <div className="flex flex-col sm:flex-row gap-2 justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setProfileRetryTick((t) => t + 1)}
+                    className="px-4 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
+                  >
+                    Réessayer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    Se déconnecter
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div className="w-6 h-6 mx-auto rounded-full border-2 border-emerald-200 border-t-emerald-600 animate-spin" />
+                <p className="text-sm text-slate-500">Préparation de votre espace d’étude…</p>
+                {profileSlow && (
+                  <div className="pt-3 space-y-2.5">
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Le chargement prend plus de temps que prévu.
+                    </p>
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProfileRetryTick((t) => t + 1)}
+                        className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
+                      >
+                        Réessayer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSignOut()}
+                        className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-50 transition-colors cursor-pointer"
+                      >
+                        Se déconnecter
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+        <OfflineIndicator />
+      </>
     );
   }
 

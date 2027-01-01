@@ -50,14 +50,21 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     }
 
     const displayName = clampString(
-      user.displayName || user.email?.split('@')[0] || 'Élève DSP DASP',
+      (user.displayName || user.email?.split('@')[0] || 'Élève DSP DASP').trim() || 'Élève DSP DASP',
       LIMITS.displayNameMax,
     );
-    const photoURL = (user.photoURL || '').slice(0, LIMITS.urlMax);
+    const rawPhoto = (user.photoURL || '').trim();
+    const photoURL =
+      rawPhoto.length >= 8 &&
+      rawPhoto.length <= LIMITS.urlMax &&
+      (rawPhoto.startsWith('https://') || rawPhoto.startsWith('http://'))
+        ? rawPhoto
+        : '';
+    const email = (user.email || '').trim();
 
     await setDoc(ref, {
       uid: user.uid,
-      email: clampString(user.email || '', LIMITS.emailMax),
+      email,
       displayName,
       photoURL,
       trialStartedAt: serverTimestamp(),
@@ -71,7 +78,25 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     });
 
     const created = await getDoc(ref);
-    return created.data() as UserProfile;
+    if (created.exists()) {
+      return created.data() as UserProfile;
+    }
+
+    const nowTs = Timestamp.now();
+    return {
+      uid: user.uid,
+      email,
+      displayName,
+      photoURL,
+      trialStartedAt: nowTs,
+      subscriptionStatus: 'trial',
+      subscriptionExpiresAt: null,
+      lastLessonId: '',
+      lastLessonTitle: '',
+      lastSubjectId: '',
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
