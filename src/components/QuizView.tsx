@@ -15,14 +15,12 @@ import {
   Send,
   Sparkles,
   Trophy,
-  WifiOff,
   XCircle,
 } from 'lucide-react';
 import type { AccessSummary } from '../lib/access';
 import { getApiUrl } from '../lib/apiConfig';
 import { fetchLessonContent } from '../lib/db';
 import { htmlToPlainText } from '../lib/documentHtml';
-import { evaluateLocalAnswer, generateLocalQuiz } from '../lib/localQuizEngine';
 import type { HistoryItem, Lesson, Subject } from '../lib/types';
 
 type QuizMode = 'mcq' | 'open' | 'mixed';
@@ -63,7 +61,7 @@ interface SavedQuizAttempt {
   total: number;
   difficulty: QuizDifficulty;
   mode: QuizMode;
-  source: 'ai' | 'local';
+  source: 'ai';
   completedAt: number;
 }
 
@@ -148,7 +146,6 @@ export function QuizView({
   // Current question input states
   const [openDraft, setOpenDraft] = useState<string>('');
   const [evaluating, setEvaluating] = useState<boolean>(false);
-  const [usingLocalMode, setUsingLocalMode] = useState<boolean>(false);
   const [loadingSlow, setLoadingSlow] = useState<boolean>(false);
   const [isRetryMistakesRound, setIsRetryMistakesRound] = useState<boolean>(false);
 
@@ -283,28 +280,7 @@ export function QuizView({
       setLessonPlainText(plainText);
       const subjectName = subjectById[lesson.subjectId]?.name || 'Cours';
 
-      const runLocalFallback = () => {
-        const localQuestions = generateLocalQuiz({
-          lessonTitle: lesson.title,
-          subjectName,
-          lessonContent: plainText,
-          mode,
-          count: questionCount,
-          difficulty,
-          excludeQuestions: previousQuestions,
-        });
-        if (localQuestions.length === 0) {
-          throw new Error(
-            'Cette leçon ne contient pas encore assez de phrases exploitables pour créer des questions.',
-          );
-        }
-        setUsingLocalMode(true);
-        setQuestions(localQuestions);
-        recordQuestionsAsAsked(lesson.id, localQuestions);
-        setPhase('active');
-      };
-
-      let response: Response | null = null;
+      let response: Response;
       try {
         response = await fetch(getApiUrl('/api/quiz/generate'), {
           method: 'POST',
@@ -322,10 +298,10 @@ export function QuizView({
         });
       } catch (fetchErr) {
         if (controller.signal.aborted) return;
-        // Offline or static host without backend API
         if (fetchErr instanceof TypeError) {
-          runLocalFallback();
-          return;
+          throw new Error(
+            'Connexion au serveur Quiz IA impossible. Vérifiez votre connexion Internet puis réessayez.',
+          );
         }
         throw fetchErr;
       }
@@ -339,8 +315,9 @@ export function QuizView({
         !contentType.toLowerCase().includes('application/json');
 
       if (isStaticHostMissingApi) {
-        runLocalFallback();
-        return;
+        throw new Error(
+          "Le serveur Quiz IA n'est pas disponible sur cet hébergement. Ouvrez l'application complète ou configurez VITE_API_BASE_URL.",
+        );
       }
 
       const data = (await response.json().catch(() => ({}))) as {
@@ -354,7 +331,6 @@ export function QuizView({
         );
       }
 
-      setUsingLocalMode(false);
       setQuestions(data.questions);
       recordQuestionsAsAsked(lesson.id, data.questions);
       setPhase('active');
@@ -411,32 +387,7 @@ export function QuizView({
     setErrorMsg(null);
     setEvaluating(true);
     try {
-      const applyLocalEvaluation = () => {
-        const result = evaluateLocalAnswer({
-          expectedAnswer: currentQuestion.expectedAnswer,
-          userAnswer: trimmed,
-          sourceExcerpt: currentQuestion.sourceExcerpt,
-        });
-        const record: AnswerRecord = {
-          questionId: currentQuestion.id,
-          userText: trimmed,
-          isCorrect: result.isCorrect,
-          status: result.status,
-          score: result.score,
-          feedback: result.feedback,
-          correction: result.correction,
-          strengths: result.strengths,
-          missingPoints: result.missingPoints,
-        };
-        setAnswers((prev) => ({ ...prev, [currentQuestion.id]: record }));
-      };
-
-      if (usingLocalMode) {
-        applyLocalEvaluation();
-        return;
-      }
-
-      let response: Response | null = null;
+      let response: Response;
       try {
         response = await fetch(getApiUrl('/api/quiz/evaluate'), {
           method: 'POST',
@@ -449,10 +400,13 @@ export function QuizView({
             userAnswer: trimmed,
           }),
         });
-      } catch {
-        setUsingLocalMode(true);
-        applyLocalEvaluation();
-        return;
+      } catch (fetchErr) {
+        if (fetchErr instanceof TypeError) {
+          throw new Error(
+            'Connexion au serveur Quiz IA impossible. Vérifiez votre connexion Internet puis réessayez.',
+          );
+        }
+        throw fetchErr;
       }
 
       const contentType = response.headers.get('content-type') || '';
@@ -462,9 +416,9 @@ export function QuizView({
         !contentType.toLowerCase().includes('application/json');
 
       if (isStaticHostMissingApi) {
-        setUsingLocalMode(true);
-        applyLocalEvaluation();
-        return;
+        throw new Error(
+          "Le serveur Quiz IA n'est pas disponible sur cet hébergement. Ouvrez l'application complète ou configurez VITE_API_BASE_URL.",
+        );
       }
 
       const data = (await response.json().catch(() => ({}))) as {
@@ -518,7 +472,7 @@ export function QuizView({
     } finally {
       setEvaluating(false);
     }
-  }, [currentQuestion, currentAnswer, evaluating, openDraft, usingLocalMode, activeLesson, lessonPlainText]);
+  }, [currentQuestion, currentAnswer, evaluating, openDraft, activeLesson, lessonPlainText]);
 
   const handleNext = useCallback(() => {
     setErrorMsg(null);
@@ -649,11 +603,11 @@ export function QuizView({
       total: summaryStats.total,
       difficulty,
       mode,
-      source: usingLocalMode ? 'local' : 'ai',
+      source: 'ai',
       completedAt: Date.now(),
     };
     setSavedAttempts((prev) => persistSavedAttempt(newAttempt, prev));
-  }, [phase, activeLesson, questions.length, isRetryMistakesRound, summaryStats, difficulty, mode, usingLocalMode]);
+  }, [phase, activeLesson, questions.length, isRetryMistakesRound, summaryStats, difficulty, mode]);
 
   if (!access.hasAccess) {
     return (
@@ -1008,17 +962,8 @@ export function QuizView({
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
               <span className="inline-flex items-center gap-1">
-                {usingLocalMode ? (
-                  <>
-                    <WifiOff className="w-3 h-3 text-slate-400" />
-                    Mode local hors ligne (depuis le texte de la leçon)
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3 h-3 text-emerald-600" />
-                    Quiz IA personnalisé à partir de la leçon
-                  </>
-                )}
+                <Sparkles className="w-3 h-3 text-emerald-600" />
+                Quiz IA personnalisé à partir de la leçon
               </span>
               <span className="hidden sm:inline text-slate-400">
                 {currentAnswer
