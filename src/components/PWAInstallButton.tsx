@@ -7,7 +7,15 @@ interface PWAInstallButtonProps {
 }
 
 export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) {
-  const { isInstallable, isInstalled, isIOS, isIOSSafari, isAndroid, install } = usePWAInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isIOS,
+    isIOSSafari,
+    isAndroid,
+    isInAppBrowser,
+    install,
+  } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
   // Never show install controls once running as an installed standalone app
@@ -23,10 +31,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
 
   const handleClick = async () => {
     if (isInstallable) {
-      const accepted = await install();
-      if (!accepted) {
-        return;
-      }
+      await install();
       return;
     }
     setShowGuide(true);
@@ -95,7 +100,7 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
 
             {isIOS ? (
               <div className="space-y-3.5 text-sm text-slate-700">
-                {!isIOSSafari && (
+                {(!isIOSSafari || isInAppBrowser) && (
                   <p className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed">
                     Pour installer l’application sur iPhone ou iPad, ouvrez d’abord cette page dans{' '}
                     <strong>Safari</strong>.
@@ -133,6 +138,13 @@ export function PWAInstallButton({ variant = 'header' }: PWAInstallButtonProps) 
               </div>
             ) : (
               <div className="space-y-3.5 text-sm text-slate-700">
+                {isInAppBrowser && (
+                  <p className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed">
+                    Ce navigateur intégré (WhatsApp, Facebook, Instagram…) ne permet pas
+                    d’installer l’application. Ouvrez d’abord le lien dans <strong>Chrome</strong>{' '}
+                    ou <strong>Samsung Internet</strong>.
+                  </p>
+                )}
                 <div className="flex items-start gap-3">
                   <span className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-xs flex items-center justify-center shrink-0 mt-0.5">
                     1
