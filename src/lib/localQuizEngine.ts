@@ -8,15 +8,19 @@ export interface LocalQuizQuestion {
   options: string[];
   correctIndex: number;
   expectedAnswer: string;
+  hint: string;
   explanation: string;
   sourceExcerpt: string;
 }
 
 export interface LocalEvaluationResult {
   isCorrect: boolean;
+  status: 'correct' | 'partial' | 'incorrect';
   score: number;
   feedback: string;
   correction: string;
+  strengths: string[];
+  missingPoints: string[];
 }
 
 interface DefinitionFact {
@@ -41,14 +45,14 @@ const FRENCH_STOPWORDS = new Set([
   'avec', 'sans', 'sous', 'entre', 'chez', 'vers', 'aux', 'qui', 'que', 'quoi',
   'dont', 'tout', 'tous', 'toute', 'toutes', 'cette', 'cet', 'ces', 'son', 'ses',
   'leur', 'leurs', 'nos', 'vos', 'notre', 'votre', 'mais', 'donc', 'car', 'ni',
-  'mais', 'comme', 'quand', 'alors', 'ainsi', 'aussi', 'très', 'tres', 'bien',
+  'comme', 'quand', 'alors', 'ainsi', 'aussi', 'très', 'tres', 'bien',
   'être', 'etre', 'avoir', 'fait', 'faire', 'peut', 'peuvent', 'doit', 'doivent',
   'elle', 'elles', 'ils', 'lui', 'nous', 'vous', 'eux', 'celui', 'celle', 'ceux',
   'celles', 'meme', 'même', 'encore', 'toujours', 'jamais', 'deja', 'déjà', 'moins',
   'autres', 'autre', 'seul', 'seule', 'seulement', 'puis', 'depuis', 'pendant',
   'apres', 'après', 'avant', 'contre', 'selon', 'soit', 'sera', 'seront', 'etait',
   'était', 'etaient', 'étaient', 'ont', 'été', 'ete', 'parce', 'lors', 'lorsque',
-  'cela', 'ceci', 'afin', 'grace', 'grâce', 'partir', 'cette', 'notamment', 'soit',
+  'cela', 'ceci', 'afin', 'grace', 'grâce', 'partir', 'notamment',
 ]);
 
 function normalizeText(text: string): string {
@@ -318,6 +322,17 @@ function generateFallbackNumbers(target: string): string[] {
     .filter(Boolean);
 }
 
+function buildHintForTerm(term: string, isNumber: boolean): string {
+  const clean = term.trim();
+  if (isNumber) {
+    return `Il s’agit d’une valeur numérique (${clean.length} caractère${clean.length > 1 ? 's' : ''}) mentionnée dans la leçon.`;
+  }
+  if (clean.length <= 3) {
+    return `Pensez à un terme court présent dans le paragraphe clé de la leçon.`;
+  }
+  return `Le terme recherché commence par « ${clean.charAt(0).toUpperCase()}… » et compte ${clean.length} caractères.`;
+}
+
 export function generateLocalQuiz(params: {
   lessonTitle: string;
   subjectName: string;
@@ -325,8 +340,9 @@ export function generateLocalQuiz(params: {
   mode: LocalQuizMode;
   count: number;
   difficulty: LocalQuizDifficulty;
+  excludeQuestions?: string[];
 }): LocalQuizQuestion[] {
-  const { lessonTitle, lessonContent, mode, difficulty } = params;
+  const { lessonTitle, lessonContent, mode, difficulty, excludeQuestions = [] } = params;
   const targetCount = Math.min(10, Math.max(3, Math.round(params.count)));
 
   const sentences = splitIntoSentences(lessonContent);
@@ -350,6 +366,14 @@ export function generateLocalQuiz(params: {
     if (i < shuffledClozes.length) orderedFacts.push(shuffledClozes[i]);
   }
 
+  const excludedNorm = excludeQuestions.map((q) => normalizeText(q)).filter(Boolean);
+  const deprioritize = (fact: Fact): number => {
+    const factKey = fact.kind === 'definition' ? normalizeText(fact.term) : normalizeText(fact.maskedSentence.slice(0, 40));
+    if (!factKey) return 0;
+    return excludedNorm.some((eq) => eq.includes(factKey)) ? 1 : 0;
+  };
+  orderedFacts.sort((a, b) => deprioritize(a) - deprioritize(b));
+
   if (orderedFacts.length === 0) {
     // Minimal fallback using sentences directly as open review prompts
     return sentences.slice(0, targetCount).map((s, idx) => ({
@@ -359,6 +383,7 @@ export function generateLocalQuiz(params: {
       options: [],
       correctIndex: -1,
       expectedAnswer: s,
+      hint: 'Repérez le mot principal au début de la phrase et expliquez ce qu’il fait ou signifie.',
       explanation: 'Relisez ce passage clé pour retenir les notions essentielles.',
       sourceExcerpt: truncateExcerpt(s),
     }));
@@ -366,14 +391,16 @@ export function generateLocalQuiz(params: {
 
   const selectedFacts = orderedFacts.slice(0, targetCount);
   const questions: LocalQuizQuestion[] = [];
+  const batchSuffix = Date.now().toString(36).slice(-4);
 
   selectedFacts.forEach((fact, idx) => {
-    const id = `local_q${idx + 1}`;
+    const id = `local_${batchSuffix}_q${idx + 1}`;
     const wantOpen =
       mode === 'open' || (mode === 'mixed' && idx % 2 === 1);
 
     if (fact.kind === 'definition') {
       if (wantOpen) {
+        const keywords = extractKeywords(fact.definition).slice(0, 2);
         questions.push({
           id,
           type: 'open',
@@ -381,6 +408,10 @@ export function generateLocalQuiz(params: {
           options: [],
           correctIndex: -1,
           expectedAnswer: fact.definition,
+          hint:
+            keywords.length > 0
+              ? `Pensez aux notions liées à « ${keywords[0]} » dans la leçon.`
+              : 'Reliez ce terme à son rôle ou à sa définition dans le cours.',
           explanation: `Dans le cours, « ${fact.term} » se comprend directement à partir de l’extrait ci-dessous.`,
           sourceExcerpt: truncateExcerpt(fact.sentence),
         });
@@ -400,6 +431,7 @@ export function generateLocalQuiz(params: {
             options,
             correctIndex: options.indexOf(fact.term),
             expectedAnswer: fact.term,
+            hint: buildHintForTerm(fact.term, false),
             explanation: `Cet énoncé définit « ${fact.term} » dans la leçon.`,
             sourceExcerpt: truncateExcerpt(fact.sentence),
           });
@@ -410,6 +442,7 @@ export function generateLocalQuiz(params: {
       const defCandidates = allDefs.length >= 4 ? allDefs : sentences.filter((s) => s !== fact.sentence);
       const options = pickDistinctOptions(fact.definition, defCandidates, 4);
       if (options.length >= 3) {
+        const firstWord = extractKeywords(fact.definition)[0];
         questions.push({
           id,
           type: 'mcq',
@@ -417,6 +450,9 @@ export function generateLocalQuiz(params: {
           options,
           correctIndex: options.indexOf(fact.definition),
           expectedAnswer: fact.definition,
+          hint: firstWord
+            ? `Cherchez la proposition qui évoque l’idée de « ${firstWord} ».`
+            : 'Comparez attentivement chaque proposition avec la leçon.',
           explanation: `La leçon précise exactement cette définition pour « ${fact.term} ».`,
           sourceExcerpt: truncateExcerpt(fact.sentence),
         });
@@ -430,6 +466,7 @@ export function generateLocalQuiz(params: {
         options: [],
         correctIndex: -1,
         expectedAnswer: fact.definition,
+        hint: 'Essayez de formuler la définition en une phrase simple et claire.',
         explanation: 'Comparez votre formulation avec l’extrait de référence.',
         sourceExcerpt: truncateExcerpt(fact.sentence),
       });
@@ -445,6 +482,7 @@ export function generateLocalQuiz(params: {
         options: [],
         correctIndex: -1,
         expectedAnswer: fact.term,
+        hint: buildHintForTerm(fact.term, fact.isNumber),
         explanation: `Le terme exact attendu dans la leçon est « ${fact.term} ».`,
         sourceExcerpt: truncateExcerpt(fact.sentence),
       });
@@ -464,6 +502,7 @@ export function generateLocalQuiz(params: {
         options,
         correctIndex: options.indexOf(fact.term),
         expectedAnswer: fact.term,
+        hint: buildHintForTerm(fact.term, fact.isNumber),
         explanation: `Le mot ou la valeur exacte issue du cours est « ${fact.term} ».`,
         sourceExcerpt: truncateExcerpt(fact.sentence),
       });
@@ -477,6 +516,7 @@ export function generateLocalQuiz(params: {
       options: [],
       correctIndex: -1,
       expectedAnswer: fact.term,
+      hint: buildHintForTerm(fact.term, fact.isNumber),
       explanation: `Le terme attendu est « ${fact.term} ».`,
       sourceExcerpt: truncateExcerpt(fact.sentence),
     });
@@ -485,11 +525,35 @@ export function generateLocalQuiz(params: {
   return questions;
 }
 
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 3;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i += 1) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j += 1) {
+      const temp = dp[j];
+      dp[j] =
+        a[i - 1] === b[j - 1]
+          ? prev
+          : Math.min(prev, dp[j - 1], dp[j]) + 1;
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
 function tokenMatches(userToken: string, targetToken: string): boolean {
   if (userToken === targetToken) return true;
   if (userToken.length >= 5 && targetToken.length >= 5) {
     const prefixLen = Math.min(userToken.length, targetToken.length, 6);
     if (prefixLen >= 5 && userToken.slice(0, prefixLen) === targetToken.slice(0, prefixLen)) {
+      return true;
+    }
+    const maxEdits = targetToken.length >= 8 ? 2 : 1;
+    if (levenshteinDistance(userToken, targetToken) <= maxEdits) {
       return true;
     }
   }
@@ -510,9 +574,12 @@ export function evaluateLocalAnswer(params: {
   if (!userNorm) {
     return {
       isCorrect: false,
+      status: 'incorrect',
       score: 0,
       feedback: 'Veuillez saisir une réponse avant de valider.',
       correction: expected,
+      strengths: [],
+      missingPoints: [],
     };
   }
 
@@ -520,9 +587,12 @@ export function evaluateLocalAnswer(params: {
   if (userNorm === expectedNorm || (expectedNorm.length >= 3 && userNorm.includes(expectedNorm))) {
     return {
       isCorrect: true,
+      status: 'correct',
       score: 100,
       feedback: 'Excellent ! Votre réponse correspond exactement à la leçon.',
       correction: expected,
+      strengths: ['Réponse exacte'],
+      missingPoints: [],
     };
   }
 
@@ -533,11 +603,14 @@ export function evaluateLocalAnswer(params: {
     const exactMatch = userNorm === expectedNorm;
     return {
       isCorrect: exactMatch,
+      status: exactMatch ? 'correct' : 'incorrect',
       score: exactMatch ? 100 : 20,
       feedback: exactMatch
         ? 'Bonne réponse !'
         : 'Votre réponse diffère de la valeur attendue dans la leçon.',
       correction: expected,
+      strengths: exactMatch ? ['Valeur exacte'] : [],
+      missingPoints: exactMatch ? [] : [expected],
     };
   }
 
@@ -552,29 +625,28 @@ export function evaluateLocalAnswer(params: {
 
   const ratio = matched.length / targetKeywords.length;
   const score = Math.min(100, Math.round(ratio * 100));
-  const isCorrect = score >= 55;
+  const isCorrect = score >= 65;
+  const status: 'correct' | 'partial' | 'incorrect' =
+    score >= 65 ? 'correct' : score >= 40 ? 'partial' : 'incorrect';
 
   let feedback: string;
   if (score >= 85) {
     feedback = 'Très bien ! Les idées essentielles de la leçon sont bien présentes.';
   } else if (isCorrect) {
-    const hint = missing.slice(0, 2).join(', ');
-    feedback = hint
-      ? `Bonne réponse ! Pour être encore plus précis, pensez aussi à mentionner : ${hint}.`
-      : 'Bonne réponse ! L’essentiel de la notion est compris.';
-  } else if (matched.length > 0) {
-    const hint = missing.slice(0, 3).join(', ');
-    feedback = hint
-      ? `Début intéressant, mais réponse incomplète. Mots-clés importants de la leçon à retenir : ${hint}.`
-      : 'Réponse encore partielle. Relisez l’extrait ci-dessous pour compléter votre idée.';
+    feedback = 'Bonne réponse ! L’essentiel de la notion est bien compris.';
+  } else if (status === 'partial') {
+    feedback = 'Presque ! Vous avez déjà une bonne partie de la réponse, il manque quelques notions clés.';
   } else {
     feedback = 'Votre réponse ne reprend pas encore les notions clés de cet extrait de la leçon.';
   }
 
   return {
     isCorrect,
+    status,
     score,
     feedback,
     correction: expected,
+    strengths: matched.length > 0 ? [`Notions retrouvées : ${matched.slice(0, 3).join(', ')}`] : [],
+    missingPoints: missing.slice(0, 3),
   };
 }

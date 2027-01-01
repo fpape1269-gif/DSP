@@ -15,7 +15,6 @@ import {
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AuthScreen } from './components/AuthScreen';
-import { EmailVerificationView } from './components/EmailVerificationView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -151,7 +150,7 @@ function AppInner() {
   const userEmailVerified = emailVerifiedState;
 
   useEffect(() => {
-    if (!authReady || !uid || !fbUser || !userEmailVerified) return undefined;
+    if (!authReady || !uid || !fbUser) return undefined;
 
     let cancelled = false;
     let unsubProfile: (() => void) | undefined;
@@ -385,24 +384,6 @@ function AppInner() {
     }
   };
 
-  const handleCheckEmailVerified = async (): Promise<boolean> => {
-    const current = auth.currentUser;
-    if (!current) return false;
-    await current.reload();
-    if (current.emailVerified) {
-      await current.getIdToken(true);
-      setEmailVerifiedState(true);
-      return true;
-    }
-    return false;
-  };
-
-  const handleResendVerification = async () => {
-    const current = auth.currentUser;
-    if (!current) return;
-    await sendEmailVerification(current);
-  };
-
   const handleSignOut = async () => {
     await signOut(auth);
   };
@@ -499,20 +480,6 @@ function AppInner() {
           onPasswordReset={handlePasswordReset}
           error={authError}
           onClearError={() => setAuthError(null)}
-        />
-        <OfflineIndicator />
-      </>
-    );
-  }
-
-  if (!userEmailVerified) {
-    return (
-      <>
-        <EmailVerificationView
-          email={fbUser.email || ''}
-          onCheckVerified={handleCheckEmailVerified}
-          onResendEmail={handleResendVerification}
-          onSignOut={handleSignOut}
         />
         <OfflineIndicator />
       </>

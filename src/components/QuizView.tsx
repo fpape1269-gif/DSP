@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -7,11 +7,15 @@ import {
   BrainCircuit,
   CheckCircle2,
   HelpCircle,
+  Lightbulb,
   Loader2,
   Lock,
   Quote,
   RotateCcw,
   Send,
+  Sparkles,
+  Trophy,
+  WifiOff,
   XCircle,
 } from 'lucide-react';
 import type { AccessSummary } from '../lib/access';
@@ -23,6 +27,7 @@ import type { HistoryItem, Lesson, Subject } from '../lib/types';
 type QuizMode = 'mcq' | 'open' | 'mixed';
 type QuizDifficulty = 'facile' | 'moyen' | 'difficile';
 type QuizPhase = 'setup' | 'loading' | 'active' | 'summary';
+type AnswerStatus = 'correct' | 'partial' | 'incorrect';
 
 interface QuizQuestion {
   id: string;
@@ -31,6 +36,7 @@ interface QuizQuestion {
   options: string[];
   correctIndex: number;
   expectedAnswer: string;
+  hint?: string;
   explanation: string;
   sourceExcerpt: string;
 }
@@ -40,9 +46,24 @@ interface AnswerRecord {
   selectedIndex?: number;
   userText?: string;
   isCorrect: boolean;
+  status: AnswerStatus;
   score: number;
   feedback: string;
   correction: string;
+  strengths: string[];
+  missingPoints: string[];
+}
+
+interface SavedQuizAttempt {
+  lessonId: string;
+  lessonTitle: string;
+  percent: number;
+  correct: number;
+  total: number;
+  difficulty: QuizDifficulty;
+  mode: QuizMode;
+  source: 'ai' | 'local';
+  completedAt: number;
 }
 
 interface QuizViewProps {
@@ -55,6 +76,37 @@ interface QuizViewProps {
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+const QUIZ_HISTORY_STORAGE_KEY = 'dsp_dasp_quiz_history_v1';
+const MAX_SAVED_ATTEMPTS = 24;
+
+function loadSavedAttempts(): SavedQuizAttempt[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(QUIZ_HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedQuizAttempt =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as SavedQuizAttempt).lessonId === 'string' &&
+        typeof (item as SavedQuizAttempt).percent === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedAttempt(attempt: SavedQuizAttempt, current: SavedQuizAttempt[]): SavedQuizAttempt[] {
+  const next = [attempt, ...current].slice(0, MAX_SAVED_ATTEMPTS);
+  try {
+    window.localStorage.setItem(QUIZ_HISTORY_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
 
 export function QuizView({
   subjects,
@@ -85,11 +137,21 @@ export function QuizView({
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<string, AnswerRecord>>({});
+  const [showHint, setShowHint] = useState<boolean>(false);
+
+  // Track asked questions per lesson to avoid repeats on "Nouvelles questions"
+  const [askedByLesson, setAskedByLesson] = useState<Record<string, string[]>>({});
+  const [savedAttempts, setSavedAttempts] = useState<SavedQuizAttempt[]>(() => loadSavedAttempts());
+  const attemptRecordedRef = useRef<boolean>(false);
 
   // Current question input states
   const [openDraft, setOpenDraft] = useState<string>('');
   const [evaluating, setEvaluating] = useState<boolean>(false);
   const [usingLocalMode, setUsingLocalMode] = useState<boolean>(false);
+  const [loadingSlow, setLoadingSlow] = useState<boolean>(false);
+  const [isRetryMistakesRound, setIsRetryMistakesRound] = useState<boolean>(false);
+
+  const abortRef = useRef<AbortController | null>(null);
 
   const filteredLessons = useMemo(() => {
     if (selectedSubjectId === 'all') return publishedLessons;
@@ -106,6 +168,23 @@ export function QuizView({
     }
   }, [filteredLessons, selectedLessonId]);
 
+  // Cancel any in-flight generation request on unmount
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  // Show progressive hint after 5s while waiting on AI generation
+  useEffect(() => {
+    if (phase !== 'loading') {
+      setLoadingSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoadingSlow(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
   const recentLessons = useMemo(() => {
     const seen = new Set<string>();
     const list: Lesson[] = [];
@@ -121,13 +200,48 @@ export function QuizView({
     return list;
   }, [history, publishedLessons]);
 
-  const startQuiz = async (overrideLessonId?: string) => {
+  const selectedLessonStats = useMemo(() => {
+    if (!selectedLessonId) return null;
+    const attempts = savedAttempts.filter((a) => a.lessonId === selectedLessonId);
+    if (attempts.length === 0) return null;
+    const best = Math.max(...attempts.map((a) => a.percent));
+    const last = attempts[0];
+    return { best, last, count: attempts.length };
+  }, [savedAttempts, selectedLessonId]);
+
+  const recordQuestionsAsAsked = (lessonId: string, list: QuizQuestion[]) => {
+    setAskedByLesson((prev) => {
+      const existing = prev[lessonId] || [];
+      const seen = new Set(existing.map((q) => q.toLowerCase()));
+      const additions = list
+        .map((q) => q.question.trim())
+        .filter((q) => q && !seen.has(q.toLowerCase()));
+      if (additions.length === 0) return prev;
+      return {
+        ...prev,
+        [lessonId]: [...existing, ...additions].slice(-20),
+      };
+    });
+  };
+
+  const handleCancelLoading = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPhase('setup');
+    setErrorMsg(null);
+  };
+
+  const startQuiz = async (overrideLessonId?: string, avoidPrevious = false) => {
     const targetId = overrideLessonId || selectedLessonId;
     const lesson = publishedLessons.find((l) => l.id === targetId);
     if (!lesson) {
       setErrorMsg('Sélectionnez une leçon pour lancer les questions.');
       return;
     }
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     setErrorMsg(null);
     setActiveLesson(lesson);
@@ -136,9 +250,16 @@ export function QuizView({
     setAnswers({});
     setCurrentIndex(0);
     setOpenDraft('');
+    setShowHint(false);
+    setIsRetryMistakesRound(false);
+    attemptRecordedRef.current = false;
+
+    const previousQuestions = avoidPrevious ? askedByLesson[lesson.id] || [] : [];
 
     try {
       const contentRes = await fetchLessonContent(lesson.id);
+      if (controller.signal.aborted) return;
+
       if (contentRes.locked) {
         setPhase('setup');
         setErrorMsg("Activez votre abonnement pour accéder au contenu de cette leçon.");
@@ -146,7 +267,10 @@ export function QuizView({
       }
 
       const rawBody = contentRes.content?.body || '';
-      const plainText = htmlToPlainText(rawBody);
+      let plainText = htmlToPlainText(rawBody);
+      if (plainText.length < 120 && lesson.description?.trim()) {
+        plainText = [lesson.description.trim(), plainText].filter(Boolean).join('\n\n');
+      }
       if (plainText.length < 40) {
         setPhase('setup');
         setErrorMsg(
@@ -166,6 +290,7 @@ export function QuizView({
           mode,
           count: questionCount,
           difficulty,
+          excludeQuestions: previousQuestions,
         });
         if (localQuestions.length === 0) {
           throw new Error(
@@ -174,6 +299,7 @@ export function QuizView({
         }
         setUsingLocalMode(true);
         setQuestions(localQuestions);
+        recordQuestionsAsAsked(lesson.id, localQuestions);
         setPhase('active');
       };
 
@@ -182,6 +308,7 @@ export function QuizView({
         response = await fetch('/api/quiz/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             lessonTitle: lesson.title,
             subjectName,
@@ -189,13 +316,20 @@ export function QuizView({
             mode,
             count: questionCount,
             difficulty,
+            previousQuestions,
           }),
         });
-      } catch {
+      } catch (fetchErr) {
+        if (controller.signal.aborted) return;
         // Offline or static host without backend API
-        runLocalFallback();
-        return;
+        if (fetchErr instanceof TypeError) {
+          runLocalFallback();
+          return;
+        }
+        throw fetchErr;
       }
+
+      if (controller.signal.aborted) return;
 
       const contentType = response.headers.get('content-type') || '';
       const isStaticHostMissingApi =
@@ -221,37 +355,51 @@ export function QuizView({
 
       setUsingLocalMode(false);
       setQuestions(data.questions);
+      recordQuestionsAsAsked(lesson.id, data.questions);
       setPhase('active');
     } catch (err) {
+      if (controller.signal.aborted) return;
       setPhase('setup');
       setErrorMsg(
         err instanceof Error
           ? err.message
           : 'Une erreur est survenue lors de la préparation du quiz.',
       );
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
     }
   };
 
   const currentQuestion = questions[currentIndex] ?? null;
   const currentAnswer = currentQuestion ? answers[currentQuestion.id] : undefined;
 
-  const handleSelectMcq = (optionIndex: number) => {
-    if (!currentQuestion || currentQuestion.type !== 'mcq' || currentAnswer) return;
-    const isCorrect = optionIndex === currentQuestion.correctIndex;
-    const record: AnswerRecord = {
-      questionId: currentQuestion.id,
-      selectedIndex: optionIndex,
-      isCorrect,
-      score: isCorrect ? 100 : 0,
-      feedback: isCorrect
-        ? 'Exact ! Vous avez retrouvé la bonne notion de la leçon.'
-        : 'Ce n’est pas la bonne réponse selon la leçon.',
-      correction: currentQuestion.options[currentQuestion.correctIndex] || currentQuestion.expectedAnswer,
-    };
-    setAnswers((prev) => ({ ...prev, [currentQuestion.id]: record }));
-  };
+  const handleSelectMcq = useCallback(
+    (optionIndex: number) => {
+      if (!currentQuestion || currentQuestion.type !== 'mcq' || currentAnswer) return;
+      if (optionIndex < 0 || optionIndex >= currentQuestion.options.length) return;
+      const isCorrect = optionIndex === currentQuestion.correctIndex;
+      const record: AnswerRecord = {
+        questionId: currentQuestion.id,
+        selectedIndex: optionIndex,
+        isCorrect,
+        status: isCorrect ? 'correct' : 'incorrect',
+        score: isCorrect ? 100 : 0,
+        feedback: isCorrect
+          ? 'Exact ! Vous avez retrouvé la bonne notion de la leçon.'
+          : 'Ce n’est pas la bonne réponse selon la leçon.',
+        correction:
+          currentQuestion.options[currentQuestion.correctIndex] || currentQuestion.expectedAnswer,
+        strengths: [],
+        missingPoints: [],
+      };
+      setAnswers((prev) => ({ ...prev, [currentQuestion.id]: record }));
+    },
+    [currentQuestion, currentAnswer],
+  );
 
-  const handleSubmitOpen = async () => {
+  const handleSubmitOpen = useCallback(async () => {
     if (!currentQuestion || currentQuestion.type !== 'open' || currentAnswer || evaluating) return;
     const trimmed = openDraft.trim();
     if (!trimmed) {
@@ -272,9 +420,12 @@ export function QuizView({
           questionId: currentQuestion.id,
           userText: trimmed,
           isCorrect: result.isCorrect,
+          status: result.status,
           score: result.score,
           feedback: result.feedback,
           correction: result.correction,
+          strengths: result.strengths,
+          missingPoints: result.missingPoints,
         };
         setAnswers((prev) => ({ ...prev, [currentQuestion.id]: record }));
       };
@@ -317,9 +468,12 @@ export function QuizView({
 
       const data = (await response.json().catch(() => ({}))) as {
         isCorrect?: boolean;
+        status?: AnswerStatus;
         score?: number;
         feedback?: string;
         correction?: string;
+        strengths?: string[];
+        missingPoints?: string[];
         error?: string;
       };
 
@@ -327,46 +481,140 @@ export function QuizView({
         throw new Error(data.error || "Impossible d'évaluer votre réponse.");
       }
 
+      const score =
+        typeof data.score === 'number'
+          ? Math.min(100, Math.max(0, Math.round(data.score)))
+          : data.isCorrect
+            ? 85
+            : 25;
+      const status: AnswerStatus =
+        data.status === 'correct' || data.status === 'partial' || data.status === 'incorrect'
+          ? data.status
+          : score >= 65
+            ? 'correct'
+            : score >= 40
+              ? 'partial'
+              : 'incorrect';
+
       const record: AnswerRecord = {
         questionId: currentQuestion.id,
         userText: trimmed,
-        isCorrect: Boolean(data.isCorrect),
-        score: typeof data.score === 'number' ? data.score : data.isCorrect ? 100 : 0,
+        isCorrect: score >= 65,
+        status,
+        score,
         feedback: data.feedback || '',
         correction: data.correction || currentQuestion.expectedAnswer,
+        strengths: Array.isArray(data.strengths) ? data.strengths.filter(Boolean).slice(0, 2) : [],
+        missingPoints: Array.isArray(data.missingPoints)
+          ? data.missingPoints.filter(Boolean).slice(0, 3)
+          : [],
       };
       setAnswers((prev) => ({ ...prev, [currentQuestion.id]: record }));
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : "Erreur lors de la correction. Réessayez.",
+        err instanceof Error ? err.message : 'Erreur lors de la correction. Réessayez.',
       );
     } finally {
       setEvaluating(false);
     }
-  };
+  }, [currentQuestion, currentAnswer, evaluating, openDraft, usingLocalMode, activeLesson, lessonPlainText]);
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     setErrorMsg(null);
     setOpenDraft('');
+    setShowHint(false);
     if (currentIndex + 1 < questions.length) {
       setCurrentIndex((prev) => prev + 1);
     } else {
       setPhase('summary');
     }
+  }, [currentIndex, questions.length]);
+
+  const handleRetryMistakes = () => {
+    const missed = questions.filter((q) => !answers[q.id]?.isCorrect);
+    if (missed.length === 0) return;
+    setErrorMsg(null);
+    setQuestions(missed);
+    setAnswers({});
+    setCurrentIndex(0);
+    setOpenDraft('');
+    setShowHint(false);
+    setIsRetryMistakesRound(true);
+    attemptRecordedRef.current = false;
+    setPhase('active');
   };
 
   const handleResetToSetup = () => {
+    abortRef.current?.abort();
     setErrorMsg(null);
     setPhase('setup');
     setQuestions([]);
     setAnswers({});
     setCurrentIndex(0);
     setOpenDraft('');
+    setShowHint(false);
+    setIsRetryMistakesRound(false);
   };
+
+  // Keyboard shortcuts for desktop fluency
+  useEffect(() => {
+    if (phase !== 'active' || !currentQuestion) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable;
+
+      if (isTyping) {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && currentQuestion.type === 'open' && !currentAnswer) {
+          e.preventDefault();
+          void handleSubmitOpen();
+        }
+        return;
+      }
+
+      if (currentAnswer) {
+        if (e.key === 'Enter' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleNext();
+        }
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'h' && currentQuestion.hint) {
+        e.preventDefault();
+        setShowHint((prev) => !prev);
+        return;
+      }
+
+      if (currentQuestion.type === 'mcq') {
+        const keyMap: Record<string, number> = {
+          '1': 0,
+          '2': 1,
+          '3': 2,
+          '4': 3,
+          a: 0,
+          b: 1,
+          c: 2,
+          d: 3,
+        };
+        const idx = keyMap[e.key.toLowerCase()];
+        if (idx !== undefined && idx < currentQuestion.options.length) {
+          e.preventDefault();
+          handleSelectMcq(idx);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [phase, currentQuestion, currentAnswer, handleNext, handleSelectMcq, handleSubmitOpen]);
 
   const summaryStats = useMemo(() => {
     const total = questions.length;
-    if (total === 0) return { correct: 0, total: 0, percent: 0 };
+    if (total === 0) return { correct: 0, missed: 0, total: 0, percent: 0 };
     let correct = 0;
     let scoreSum = 0;
     for (const q of questions) {
@@ -378,10 +626,33 @@ export function QuizView({
     }
     return {
       correct,
+      missed: total - correct,
       total,
       percent: Math.round(scoreSum / total),
     };
   }, [questions, answers]);
+
+  // Save completed quiz score locally (excluding retry-mistakes micro-rounds)
+  useEffect(() => {
+    if (phase !== 'summary' || !activeLesson || questions.length === 0 || isRetryMistakesRound) {
+      return;
+    }
+    if (attemptRecordedRef.current) return;
+    attemptRecordedRef.current = true;
+
+    const newAttempt: SavedQuizAttempt = {
+      lessonId: activeLesson.id,
+      lessonTitle: activeLesson.title,
+      percent: summaryStats.percent,
+      correct: summaryStats.correct,
+      total: summaryStats.total,
+      difficulty,
+      mode,
+      source: usingLocalMode ? 'local' : 'ai',
+      completedAt: Date.now(),
+    };
+    setSavedAttempts((prev) => persistSavedAttempt(newAttempt, prev));
+  }, [phase, activeLesson, questions.length, isRetryMistakesRound, summaryStats, difficulty, mode, usingLocalMode]);
 
   if (!access.hasAccess) {
     return (
@@ -391,7 +662,7 @@ export function QuizView({
             <Lock className="w-6 h-6" />
           </div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
-            Quiz intelligent réservé aux abonnés
+            Quiz IA réservé aux abonnés
           </h1>
           <p className="text-sm text-slate-600 mt-2 max-w-md mx-auto">
             Activez votre accès pour vous entraîner avec des questions générées directement à partir de vos leçons et obtenir des corrections personnalisées.
@@ -416,10 +687,10 @@ export function QuizView({
           <div className="min-w-0">
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <BrainCircuit className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-600 shrink-0" />
-              <span>Système de questions</span>
+              <span>Quiz IA</span>
             </h1>
             <p className="text-sm text-slate-600 mt-1.5 max-w-xl leading-relaxed">
-              Testez vos connaissances avec des questions tirées directement du contenu de vos leçons et recevez une correction immédiate.
+              Testez vos connaissances avec des questions tirées de vos leçons, des indices à la demande et une correction détaillée.
             </p>
           </div>
           {phase !== 'setup' && phase !== 'loading' && (
@@ -440,10 +711,21 @@ export function QuizView({
       {errorMsg && (
         <div
           role="alert"
-          className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
         >
-          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
-          <span>{errorMsg}</span>
+          <div className="flex items-start gap-2.5 flex-1 min-w-[200px]">
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+            <span>{errorMsg}</span>
+          </div>
+          {phase === 'setup' && selectedLessonId && (
+            <button
+              type="button"
+              onClick={() => void startQuiz(selectedLessonId)}
+              className="text-xs font-semibold text-red-900 underline underline-offset-2 hover:text-red-700 cursor-pointer shrink-0"
+            >
+              Réessayer
+            </button>
+          )}
         </div>
       )}
 
@@ -517,6 +799,20 @@ export function QuizView({
                   </select>
                 </div>
               </div>
+
+              {/* Saved progress summary for selected lesson */}
+              {selectedLessonStats && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50/60 border border-emerald-200/70 px-4 py-2.5 text-xs text-emerald-900">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Trophy className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    Meilleur score sur cette leçon :{' '}
+                    <strong className="font-bold tabular-nums">{selectedLessonStats.best}%</strong>
+                  </span>
+                  <span className="text-emerald-800/80 tabular-nums">
+                    Dernier essai : {selectedLessonStats.last.percent}% ({selectedLessonStats.last.correct}/{selectedLessonStats.last.total}) · {selectedLessonStats.count} essai{selectedLessonStats.count > 1 ? 's' : ''}
+                  </span>
+                </div>
+              )}
 
               {/* Options row */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 pt-3 border-t border-slate-100">
@@ -621,8 +917,8 @@ export function QuizView({
                   disabled={!selectedLessonId}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 sm:h-11 px-6 rounded-xl sm:rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:bg-slate-300 text-white text-sm font-semibold transition-all cursor-pointer disabled:cursor-not-allowed"
                 >
-                  <BrainCircuit className="w-4 h-4" />
-                  Générer les questions
+                  <Sparkles className="w-4 h-4" />
+                  Générer le quiz
                 </button>
               </div>
             </div>
@@ -669,14 +965,26 @@ export function QuizView({
 
       {/* Phase 2: Loading */}
       {phase === 'loading' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-12 text-center">
-          <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mx-auto mb-4" />
+        <div className="rounded-xl border border-slate-200 bg-white p-10 sm:p-12 text-center space-y-3">
+          <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mx-auto" />
           <h2 className="font-display text-lg font-semibold text-slate-900">
-            Lecture de la leçon et préparation des questions…
+            {loadingSlow
+              ? 'Rédaction et vérification des questions…'
+              : 'Lecture de la leçon et préparation du quiz…'}
           </h2>
-          <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
             {activeLesson?.title || 'Analyse du document en cours.'}
+            {loadingSlow && ' Merci de patienter encore quelques instants.'}
           </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={handleCancelLoading}
+              className="text-xs font-medium text-slate-500 hover:text-slate-800 underline underline-offset-2 cursor-pointer"
+            >
+              Annuler
+            </button>
+          </div>
         </div>
       )}
 
@@ -687,6 +995,9 @@ export function QuizView({
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-4 text-xs">
               <span className="text-slate-500 truncate">
+                {isRetryMistakesRound && (
+                  <strong className="font-semibold text-amber-700 mr-1.5">Rattrapage ·</strong>
+                )}
                 {subjectById[activeLesson.subjectId]?.name || 'Cours'} ·{' '}
                 <strong className="font-semibold text-slate-700">{activeLesson.title}</strong>
               </span>
@@ -694,11 +1005,28 @@ export function QuizView({
                 Question {currentIndex + 1} / {questions.length}
               </span>
             </div>
-            {usingLocalMode && (
-              <p className="text-[11px] text-slate-500">
-                Questions générées directement depuis le texte de la leçon.
-              </p>
-            )}
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                {usingLocalMode ? (
+                  <>
+                    <WifiOff className="w-3 h-3 text-slate-400" />
+                    Mode local hors ligne (depuis le texte de la leçon)
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3 h-3 text-emerald-600" />
+                    Quiz IA personnalisé à partir de la leçon
+                  </>
+                )}
+              </span>
+              <span className="hidden sm:inline text-slate-400">
+                {currentAnswer
+                  ? 'Entrée : suivante'
+                  : currentQuestion.type === 'mcq'
+                    ? 'Clavier : A-D / 1-4'
+                    : 'Ctrl+Entrée : valider'}
+              </span>
+            </div>
             <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
               <div
                 className="h-full bg-emerald-600 transition-all duration-300"
@@ -710,15 +1038,37 @@ export function QuizView({
           </div>
 
           {/* Question card */}
-          <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6">
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-3">
-                <HelpCircle className="w-3.5 h-3.5" />
-                {currentQuestion.type === 'mcq' ? 'Question à choix multiples' : 'Question ouverte'}
-              </span>
+          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-8 space-y-6">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  {currentQuestion.type === 'mcq'
+                    ? 'Question à choix multiples'
+                    : 'Question ouverte'}
+                </span>
+                {currentQuestion.hint && !currentAnswer && (
+                  <button
+                    type="button"
+                    onClick={() => setShowHint((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 hover:text-amber-800 cursor-pointer"
+                  >
+                    <Lightbulb className="w-3.5 h-3.5" />
+                    {showHint ? 'Masquer l’indice' : 'Voir un indice'}
+                  </button>
+                )}
+              </div>
+
               <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
                 {currentQuestion.question}
               </h2>
+
+              {showHint && currentQuestion.hint && !currentAnswer && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900">
+                  <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span>{currentQuestion.hint}</span>
+                </div>
+              )}
             </div>
 
             {/* MCQ choices */}
@@ -825,24 +1175,36 @@ export function QuizView({
             {currentAnswer && (
               <div
                 className={`rounded-xl border p-5 space-y-3 ${
-                  currentAnswer.isCorrect
+                  currentAnswer.status === 'correct'
                     ? 'border-emerald-200 bg-emerald-50/60'
-                    : 'border-amber-200 bg-amber-50/60'
+                    : currentAnswer.status === 'partial'
+                      ? 'border-amber-200 bg-amber-50/60'
+                      : 'border-red-200 bg-red-50/50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    {currentAnswer.isCorrect ? (
+                    {currentAnswer.status === 'correct' ? (
                       <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
-                    ) : (
+                    ) : currentAnswer.status === 'partial' ? (
                       <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
+                    ) : (
+                      <XCircle className="w-5 h-5 text-red-700 shrink-0" />
                     )}
                     <p
                       className={`font-display text-base font-bold ${
-                        currentAnswer.isCorrect ? 'text-emerald-900' : 'text-amber-900'
+                        currentAnswer.status === 'correct'
+                          ? 'text-emerald-900'
+                          : currentAnswer.status === 'partial'
+                            ? 'text-amber-900'
+                            : 'text-red-900'
                       }`}
                     >
-                      {currentAnswer.isCorrect ? 'Bonne réponse' : 'À revoir'}
+                      {currentAnswer.status === 'correct'
+                        ? 'Bonne réponse'
+                        : currentAnswer.status === 'partial'
+                          ? 'Presque !'
+                          : 'À revoir'}
                     </p>
                   </div>
                   {currentQuestion.type === 'open' && (
@@ -853,6 +1215,30 @@ export function QuizView({
                 </div>
 
                 <p className="text-sm text-slate-800 leading-relaxed">{currentAnswer.feedback}</p>
+
+                {currentAnswer.strengths.length > 0 && (
+                  <div className="text-xs sm:text-sm text-emerald-900 space-y-1">
+                    <p className="font-semibold">Points réussis :</p>
+                    <ul className="list-disc pl-5 space-y-0.5 text-emerald-800">
+                      {currentAnswer.strengths.map((point, idx) => (
+                        <li key={idx}>{point}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {currentAnswer.missingPoints.length > 0 && currentAnswer.score < 100 && (
+                  <div className="text-xs sm:text-sm text-slate-900 space-y-1">
+                    <p className="font-semibold">
+                      {currentAnswer.isCorrect ? 'Pour aller plus loin :' : 'À compléter :'}
+                    </p>
+                    <ul className="list-disc pl-5 space-y-0.5 text-slate-700">
+                      {currentAnswer.missingPoints.map((point, idx) => (
+                        <li key={idx}>{point}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 {!currentAnswer.isCorrect && currentAnswer.correction && (
                   <p className="text-sm text-slate-900">
@@ -904,6 +1290,7 @@ export function QuizView({
         <div className="space-y-6">
           <div className="rounded-xl border border-slate-200 bg-white p-7 sm:p-9 text-center">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {isRetryMistakesRound ? 'Rattrapage · ' : ''}
               {subjectById[activeLesson.subjectId]?.name || 'Cours'} · {activeLesson.title}
             </p>
             <p className="font-display text-5xl font-bold text-slate-900 tabular-nums mt-3">
@@ -921,12 +1308,22 @@ export function QuizView({
             </p>
 
             <div className="mt-6 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-2.5 sm:gap-3">
+              {summaryStats.missed > 0 && (
+                <button
+                  type="button"
+                  onClick={handleRetryMistakes}
+                  className="inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white text-sm font-semibold transition-all cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Refaire les erreurs ({summaryStats.missed})
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => void startQuiz(activeLesson.id)}
+                onClick={() => void startQuiz(activeLesson.id, true)}
                 className="inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-semibold transition-all cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
+                <Sparkles className="w-4 h-4" />
                 Nouvelles questions
               </button>
               <button
@@ -950,14 +1347,17 @@ export function QuizView({
           <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white overflow-hidden">
             {questions.map((q, idx) => {
               const a = answers[q.id];
-              const ok = Boolean(a?.isCorrect);
+              const status: AnswerStatus = a?.status || 'incorrect';
+              const ok = status === 'correct';
               return (
                 <div key={q.id} className="p-5 space-y-2">
                   <div className="flex items-start gap-3">
                     {ok ? (
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                    ) : status === 'partial' ? (
+                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                     ) : (
-                      <XCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <XCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-slate-500 mb-0.5">

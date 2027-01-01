@@ -457,7 +457,8 @@ export function AuthScreen({
 
                 {mode === 'signup' && (
                   <p className="text-[11px] text-slate-500 leading-relaxed mt-4 text-center">
-                    Un e-mail de confirmation vous sera envoyé pour activer votre compte.
+                    Votre compte est actif immédiatement dès l'inscription. Un e-mail de
+                    confirmation facultatif pourra être envoyé pour sécuriser votre adresse.
                   </p>
                 )}
               </div>
