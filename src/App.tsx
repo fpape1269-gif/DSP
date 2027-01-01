@@ -67,8 +67,11 @@ function AppInner() {
   const signInInFlightRef = useRef(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileErrorDetail, setProfileErrorDetail] = useState<string | null>(null);
   const [profileSlow, setProfileSlow] = useState(false);
   const [profileRetryTick, setProfileRetryTick] = useState(0);
+  const fbUserRef = useRef<User | null>(null);
+  fbUserRef.current = fbUser;
   const [isAdmin, setIsAdmin] = useState(false);
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -150,7 +153,8 @@ function AppInner() {
   const userEmailVerified = emailVerifiedState;
 
   useEffect(() => {
-    if (!authReady || !uid || !fbUser) return undefined;
+    const activeUser = fbUserRef.current;
+    if (!authReady || !uid || !activeUser) return undefined;
 
     let cancelled = false;
     let unsubProfile: (() => void) | undefined;
@@ -158,6 +162,7 @@ function AppInner() {
     let slowTimerId: number | undefined;
 
     setProfileError(null);
+    setProfileErrorDetail(null);
     setProfileSlow(false);
 
     // Warn user if Firestore takes more than 6s so they never feel stuck
@@ -174,7 +179,7 @@ function AppInner() {
         });
 
         const loadedProfile = await Promise.race([
-          ensureUserProfile(fbUser),
+          ensureUserProfile(activeUser),
           timeoutPromise,
         ]);
         if (timeoutId !== undefined) window.clearTimeout(timeoutId);
@@ -183,7 +188,8 @@ function AppInner() {
 
         // Immediately set admin flag when verified email matches the principal admin
         const isPrimaryAdmin =
-          userEmailVerified && userEmail?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+          Boolean(activeUser.emailVerified) &&
+          (activeUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
         setIsAdmin(isPrimaryAdmin);
 
         // Render app immediately instead of blocking on onSnapshot delivery
@@ -241,6 +247,26 @@ function AppInner() {
           setProfileError(
             "Accès refusé lors de la préparation de votre profil. Cliquez sur « Réessayer » ou reconnectez-vous.",
           );
+          try {
+            const parsed = JSON.parse(raw) as {
+              operationType?: string;
+              error?: string;
+              authInfo?: {
+                email?: string | null;
+                emailVerified?: boolean | null;
+                providerInfo?: { providerId?: string | null }[];
+              };
+            };
+            const provider = parsed.authInfo?.providerInfo?.[0]?.providerId || 'inconnu';
+            const op = parsed.operationType || 'unknown';
+            const hasEmail = parsed.authInfo?.email ? 'oui' : 'non';
+            const verified = parsed.authInfo?.emailVerified ? 'oui' : 'non';
+            setProfileErrorDetail(
+              `op=${op} · fournisseur=${provider} · email=${hasEmail} · vérifié=${verified}`,
+            );
+          } catch {
+            setProfileErrorDetail(raw.slice(0, 120));
+          }
         } else {
           setProfileError(
             "Impossible de préparer votre espace d'étude pour le moment. Cliquez sur « Réessayer ».",
@@ -257,7 +283,7 @@ function AppInner() {
       if (slowTimerId !== undefined) window.clearTimeout(slowTimerId);
       if (unsubProfile) unsubProfile();
     };
-  }, [authReady, uid, userEmail, userEmailVerified, fbUser, profileRetryTick]);
+  }, [authReady, uid, userEmailVerified, profileRetryTick]);
 
   const refreshData = useCallback(async () => {
     if (!uid) return;
@@ -495,6 +521,11 @@ function AppInner() {
             {profileError ? (
               <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800 space-y-3">
                 <p className="leading-relaxed">{profileError}</p>
+                {profileErrorDetail && (
+                  <p className="text-[11px] font-mono text-red-700/80 break-words">
+                    {profileErrorDetail}
+                  </p>
+                )}
                 <div className="flex flex-col sm:flex-row gap-2 justify-center pt-1">
                   <button
                     type="button"

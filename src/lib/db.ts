@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   query,
@@ -40,6 +41,8 @@ import { clampString, detectFileKind, LIMITS, makeUniqueId, sanitizeId } from '.
 // User Profile & Resume Tracking
 // -----------------------------------------------------------------------------
 
+const inFlightProfileLoads = new Map<string, Promise<UserProfile>>();
+
 async function resolveVerifiedTokenEmail(user: User): Promise<string> {
   try {
     const tokenResult = await user.getIdTokenResult();
@@ -54,12 +57,47 @@ async function resolveVerifiedTokenEmail(user: User): Promise<string> {
   return (user.email || '').trim().toLowerCase();
 }
 
-export async function ensureUserProfile(user: User): Promise<UserProfile> {
-  const path = `users/${user.uid}`;
-  const ref = doc(db, 'users', user.uid);
+async function readUserDocServerFirst(ref: ReturnType<typeof doc>) {
+  try {
+    return await getDocFromServer(ref);
+  } catch (err) {
+    // Fall back to cache/default read only on connectivity errors
+    if (isPermissionDeniedError(err)) {
+      throw err;
+    }
+    return await getDoc(ref);
+  }
+}
 
-  const attempt = async (): Promise<UserProfile> => {
-    const snap = await getDoc(ref);
+export async function ensureUserProfile(user: User): Promise<UserProfile> {
+  const existingPromise = inFlightProfileLoads.get(user.uid);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const run = async (): Promise<UserProfile> => {
+    const path = `users/${user.uid}`;
+    const ref = doc(db, 'users', user.uid);
+
+    // Ensure Auth ID token is ready before the first Firestore request
+    await user.getIdToken().catch(() => {});
+
+    let snap;
+    try {
+      snap = await readUserDocServerFirst(ref);
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        try {
+          await user.getIdToken(true);
+          snap = await readUserDocServerFirst(ref);
+        } catch (retryErr) {
+          handleFirestoreError(retryErr, OperationType.GET, path);
+        }
+      } else {
+        handleFirestoreError(err, OperationType.GET, path);
+      }
+    }
+
     if (snap.exists()) {
       return snap.data() as UserProfile;
     }
@@ -77,7 +115,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
         : '';
     const email = clampString(await resolveVerifiedTokenEmail(user), LIMITS.emailMax);
 
-    await setDoc(ref, {
+    const createPayload = {
       uid: user.uid,
       email,
       displayName,
@@ -90,11 +128,36 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       lastSubjectId: '',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
 
-    const created = await getDoc(ref);
-    if (created.exists()) {
-      return created.data() as UserProfile;
+    try {
+      await setDoc(ref, createPayload);
+    } catch (createErr) {
+      if (isPermissionDeniedError(createErr)) {
+        // Recover if another tab/request created the profile between get and set
+        try {
+          const checkAgain = await readUserDocServerFirst(ref);
+          if (checkAgain.exists()) {
+            return checkAgain.data() as UserProfile;
+          }
+          // Otherwise refresh token once and retry create
+          await user.getIdToken(true);
+          await setDoc(ref, createPayload);
+        } catch (retryErr) {
+          handleFirestoreError(retryErr, OperationType.CREATE, path);
+        }
+      } else {
+        handleFirestoreError(createErr, OperationType.CREATE, path);
+      }
+    }
+
+    try {
+      const created = await readUserDocServerFirst(ref);
+      if (created.exists()) {
+        return created.data() as UserProfile;
+      }
+    } catch {
+      // Return optimistic created profile below if post-write read fails
     }
 
     const nowTs = Timestamp.now();
@@ -114,20 +177,11 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     };
   };
 
-  try {
-    return await attempt();
-  } catch (error) {
-    // Force-refresh ID token once if a brand-new session races Firestore rules
-    if (isPermissionDeniedError(error)) {
-      try {
-        await user.getIdToken(true);
-        return await attempt();
-      } catch (retryError) {
-        handleFirestoreError(retryError, OperationType.WRITE, path);
-      }
-    }
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  const promise = run().finally(() => {
+    inFlightProfileLoads.delete(user.uid);
+  });
+  inFlightProfileLoads.set(user.uid, promise);
+  return promise;
 }
 
 export async function updateUserLastLesson(
