@@ -25,6 +25,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { StudentLibraryView } from './components/StudentLibraryView';
 import { SubjectLessonsView } from './components/SubjectLessonsView';
 import { SubscriptionView } from './components/SubscriptionView';
+import { showAppNotification, useNotifications } from './hooks/useNotifications';
 import { readStoredTtsRate, useTheme, writeStoredTtsRate } from './hooks/useTheme';
 import { computeAccessSummary } from './lib/access';
 import { ADMIN_EMAIL } from './lib/constants';
@@ -97,10 +98,12 @@ function AppInner() {
   });
 
   const { theme, isDark, setTheme } = useTheme();
+  const notifications = useNotifications();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ttsRate, setTtsRate] = useState<number>(() => readStoredTtsRate());
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const prevSubStatusRef = useRef<string | null>(null);
 
   const handleTtsRateChange = useCallback((rate: number) => {
     setTtsRate(rate);
@@ -113,6 +116,34 @@ function AppInner() {
       setToast((prev) => (prev?.message === message ? null : prev));
     }, 3600);
   }, []);
+
+  const handleToggleNotifications = useCallback(
+    async (next: boolean) => {
+      const result = await notifications.setEnabled(next);
+      if (!next) {
+        notify('Notifications désactivées.', 'success');
+      } else if (result === 'granted') {
+        notify('Notifications autorisées.', 'success');
+      } else if (result === 'denied') {
+        notify(
+          'Notifications bloquées par le navigateur. Autorisez-les dans les réglages du site.',
+          'error',
+        );
+      } else if (result === 'unsupported') {
+        notify('Notifications non prises en charge sur ce navigateur.', 'error');
+      }
+    },
+    [notifications, notify],
+  );
+
+  const handleTestNotification = useCallback(async () => {
+    const ok = await notifications.sendTestNotification();
+    if (!ok) {
+      notify("Impossible d'afficher la notification de test.", 'error');
+    } else {
+      notify('Notification de test envoyée.', 'success');
+    }
+  }, [notifications, notify]);
 
   const handleSaveDisplayName = useCallback(
     async (newName: string) => {
@@ -231,12 +262,29 @@ function AppInner() {
             });
         }
 
+        prevSubStatusRef.current = loadedProfile.subscriptionStatus;
+
         // Real-time listener on own user profile so subscription activation updates immediately
         unsubProfile = onSnapshot(
           doc(db, 'users', uid),
           (snap) => {
             if (!cancelled && snap.exists()) {
-              setProfile(snap.data() as UserProfile);
+              const nextProfile = snap.data() as UserProfile;
+              const prevStatus = prevSubStatusRef.current;
+              prevSubStatusRef.current = nextProfile.subscriptionStatus;
+              setProfile(nextProfile);
+              if (
+                prevStatus &&
+                prevStatus !== 'active' &&
+                nextProfile.subscriptionStatus === 'active'
+              ) {
+                notify('Votre abonnement DSP DASP est activé !', 'success');
+                void showAppNotification(
+                  'Abonnement activé',
+                  'Votre accès complet aux leçons et au Quiz IA DSP DASP est maintenant ouvert.',
+                  'dsp-dasp-subscription-active',
+                );
+              }
             }
           },
           (error) => {
@@ -629,6 +677,11 @@ function AppInner() {
           onThemeChange={setTheme}
           ttsRate={ttsRate}
           onTtsRateChange={handleTtsRateChange}
+          notificationsPermission={notifications.permission}
+          notificationsEnabled={notifications.enabled}
+          notificationsBusy={notifications.requesting}
+          onToggleNotifications={handleToggleNotifications}
+          onTestNotification={handleTestNotification}
           profile={profile}
           accessState={access.state}
           daysRemaining={access.remainingMs > 0 ? Math.ceil(access.remainingMs / (24 * 60 * 60 * 1000)) : 0}
@@ -751,6 +804,11 @@ function AppInner() {
         onThemeChange={setTheme}
         ttsRate={ttsRate}
         onTtsRateChange={handleTtsRateChange}
+        notificationsPermission={notifications.permission}
+        notificationsEnabled={notifications.enabled}
+        notificationsBusy={notifications.requesting}
+        onToggleNotifications={handleToggleNotifications}
+        onTestNotification={handleTestNotification}
         profile={profile}
         accessState={access.state}
         daysRemaining={access.remainingMs > 0 ? Math.ceil(access.remainingMs / (24 * 60 * 60 * 1000)) : 0}

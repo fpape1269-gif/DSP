@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bell,
   Check,
   LogOut,
   Moon,
@@ -10,6 +11,7 @@ import {
   Loader2,
   ShieldCheck,
 } from 'lucide-react';
+import type { NotificationPermissionState } from '../hooks/useNotifications';
 import type { AccessState, ThemeMode, UserProfile } from '../lib/types';
 import { LIMITS } from '../lib/validation';
 
@@ -20,6 +22,11 @@ interface SettingsModalProps {
   onThemeChange: (theme: ThemeMode) => void;
   ttsRate: number;
   onTtsRateChange: (rate: number) => void;
+  notificationsPermission: NotificationPermissionState;
+  notificationsEnabled: boolean;
+  notificationsBusy: boolean;
+  onToggleNotifications: (next: boolean) => Promise<void>;
+  onTestNotification: () => Promise<void>;
   profile: UserProfile;
   accessState: AccessState;
   daysRemaining: number;
@@ -36,6 +43,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onThemeChange,
   ttsRate,
   onTtsRateChange,
+  notificationsPermission,
+  notificationsEnabled,
+  notificationsBusy,
+  onToggleNotifications,
+  onTestNotification,
   profile,
   accessState,
   daysRemaining,
@@ -197,6 +209,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })}
             </div>
+          </section>
+
+          {/* Notifications */}
+          <section className="space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#5a6661] dark:text-zinc-400">
+              <Bell className="w-3.5 h-3.5" />
+              <span>Notifications</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#dce2df] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#111815] dark:text-zinc-100">
+                  Autoriser les notifications
+                </p>
+                <p className="text-xs text-[#64706b] dark:text-zinc-400 mt-0.5 leading-snug">
+                  {notificationsPermission === 'unsupported'
+                    ? 'Non prises en charge par ce navigateur. Sur iPhone, ajoutez d’abord l’application à l’écran d’accueil.'
+                    : notificationsPermission === 'denied'
+                      ? 'Bloquées dans les réglages du navigateur. Autorisez-les pour ce site puis revenez ici.'
+                      : notificationsEnabled
+                        ? 'Activées sur cet appareil.'
+                        : 'Alertes de validation d’abonnement et rappels d’étude.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notificationsEnabled}
+                aria-label="Autoriser les notifications"
+                disabled={
+                  notificationsBusy ||
+                  notificationsPermission === 'unsupported' ||
+                  notificationsPermission === 'denied'
+                }
+                onClick={() => void onToggleNotifications(!notificationsEnabled)}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  notificationsEnabled
+                    ? 'bg-[#047857] dark:bg-emerald-600'
+                    : 'bg-[#cbd5d1] dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                    notificationsEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+            {notificationsEnabled && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => void onTestNotification()}
+                  className="text-xs font-semibold text-[#047857] dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Envoyer une notification de test
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Editable Display Name */}
