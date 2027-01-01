@@ -252,11 +252,34 @@ interface GeneratedQuestion {
 }
 
 const app = express();
+const ALLOWED_API_ORIGINS = new Set([
+  'https://fpape1269-gif.github.io',
+]);
+
 app.use(express.json({ limit: '1mb' }));
+
+app.use('/api', (req: Request, res: Response, next) => {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  if (origin && ALLOWED_API_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
 
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
-  res.json({ status: 'ok' });
+  const key = process.env.GEMINI_API_KEY;
+  res.json({
+    status: 'ok',
+    quizAiReady: Boolean(key && key !== 'MY_GEMINI_API_KEY'),
+  });
 });
 
 // Generate questions strictly grounded in the selected lesson text

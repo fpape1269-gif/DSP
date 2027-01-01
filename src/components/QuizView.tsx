@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { AccessSummary } from '../lib/access';
+import { getApiUrl } from '../lib/apiConfig';
 import { fetchLessonContent } from '../lib/db';
 import { htmlToPlainText } from '../lib/documentHtml';
 import { evaluateLocalAnswer, generateLocalQuiz } from '../lib/localQuizEngine';
@@ -305,7 +306,7 @@ export function QuizView({
 
       let response: Response | null = null;
       try {
-        response = await fetch('/api/quiz/generate', {
+        response = await fetch(getApiUrl('/api/quiz/generate'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -437,7 +438,7 @@ export function QuizView({
 
       let response: Response | null = null;
       try {
-        response = await fetch('/api/quiz/evaluate', {
+        response = await fetch(getApiUrl('/api/quiz/evaluate'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
