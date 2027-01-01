@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AuthScreen } from './components/AuthScreen';
+import { EmailVerificationView } from './components/EmailVerificationView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
@@ -38,7 +44,6 @@ import {
   db,
   getAuthErrorDetails,
   googleProvider,
-  handleFirestoreError,
   isInIframe,
   OperationType,
   testConnection,
@@ -58,6 +63,7 @@ import type {
 function AppInner() {
   const [authReady, setAuthReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
+  const [emailVerifiedState, setEmailVerifiedState] = useState(false);
   const [authError, setAuthError] = useState<AuthErrorDetails | null>(null);
   const signInInFlightRef = useRef(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -119,6 +125,7 @@ function AppInner() {
 
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setFbUser(user);
+      setEmailVerifiedState(Boolean(user?.emailVerified));
       setAuthReady(true);
       if (user) {
         setAuthError(null);
@@ -141,10 +148,10 @@ function AppInner() {
   // Live sync user profile + verify admin role against Firestore /admins/{uid}
   const uid = fbUser?.uid ?? null;
   const userEmail = fbUser?.email ?? null;
-  const userEmailVerified = fbUser?.emailVerified ?? false;
+  const userEmailVerified = emailVerifiedState;
 
   useEffect(() => {
-    if (!authReady || !uid || !fbUser) return undefined;
+    if (!authReady || !uid || !fbUser || !userEmailVerified) return undefined;
 
     let cancelled = false;
     let unsubProfile: (() => void) | undefined;
@@ -326,6 +333,76 @@ function AppInner() {
     }
   };
 
+  const handleEmailSignIn = async (email: string, password: string) => {
+    if (signInInFlightRef.current) return;
+    signInInFlightRef.current = true;
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (err) {
+      const details = getAuthErrorDetails(err);
+      if (details.message) {
+        setAuthError({ ...details, suggestRedirect: false, suggestExternalBrowser: false });
+      }
+    } finally {
+      signInInFlightRef.current = false;
+    }
+  };
+
+  const handleEmailSignUp = async (displayName: string, email: string, password: string) => {
+    if (signInInFlightRef.current) return;
+    signInInFlightRef.current = true;
+    setAuthError(null);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (displayName.trim()) {
+        await updateProfile(cred.user, { displayName: displayName.trim() }).catch(() => {});
+      }
+      await sendEmailVerification(cred.user).catch((err) => {
+        console.error('Verification email error:', err);
+      });
+    } catch (err) {
+      const details = getAuthErrorDetails(err);
+      if (details.message) {
+        setAuthError({ ...details, suggestRedirect: false, suggestExternalBrowser: false });
+      }
+    } finally {
+      signInInFlightRef.current = false;
+    }
+  };
+
+  const handlePasswordReset = async (email: string): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email);
+      return true;
+    } catch (err) {
+      const details = getAuthErrorDetails(err);
+      if (details.message) {
+        setAuthError({ ...details, suggestRedirect: false, suggestExternalBrowser: false });
+      }
+      return false;
+    }
+  };
+
+  const handleCheckEmailVerified = async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    if (current.emailVerified) {
+      await current.getIdToken(true);
+      setEmailVerifiedState(true);
+      return true;
+    }
+    return false;
+  };
+
+  const handleResendVerification = async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    await sendEmailVerification(current);
+  };
+
   const handleSignOut = async () => {
     await signOut(auth);
   };
@@ -417,7 +494,25 @@ function AppInner() {
         <AuthScreen
           onSignIn={handleSignIn}
           onSignInRedirect={handleSignInRedirect}
+          onEmailSignIn={handleEmailSignIn}
+          onEmailSignUp={handleEmailSignUp}
+          onPasswordReset={handlePasswordReset}
           error={authError}
+          onClearError={() => setAuthError(null)}
+        />
+        <OfflineIndicator />
+      </>
+    );
+  }
+
+  if (!userEmailVerified) {
+    return (
+      <>
+        <EmailVerificationView
+          email={fbUser.email || ''}
+          onCheckVerified={handleCheckEmailVerified}
+          onResendEmail={handleResendVerification}
+          onSignOut={handleSignOut}
         />
         <OfflineIndicator />
       </>

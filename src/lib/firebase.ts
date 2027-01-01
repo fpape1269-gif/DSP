@@ -144,6 +144,66 @@ export function getAuthErrorDetails(err: unknown): AuthErrorDetails {
     };
   }
 
+  if (code === 'auth/email-already-in-use') {
+    return {
+      message:
+        'Un compte existe déjà avec cette adresse e-mail. Connectez-vous ou utilisez « Mot de passe oublié ».',
+      code,
+      suggestRedirect: false,
+      suggestExternalBrowser: false,
+    };
+  }
+
+  if (code === 'auth/invalid-email') {
+    return {
+      message: 'Adresse e-mail invalide. Vérifiez votre saisie.',
+      code,
+      suggestRedirect: false,
+      suggestExternalBrowser: false,
+    };
+  }
+
+  if (code === 'auth/weak-password') {
+    return {
+      message: 'Mot de passe trop faible : utilisez au moins 6 caractères.',
+      code,
+      suggestRedirect: false,
+      suggestExternalBrowser: false,
+    };
+  }
+
+  if (code === 'auth/missing-password') {
+    return {
+      message: 'Veuillez saisir votre mot de passe.',
+      code,
+      suggestRedirect: false,
+      suggestExternalBrowser: false,
+    };
+  }
+
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return {
+      message: 'Adresse e-mail ou mot de passe incorrect.',
+      code,
+      suggestRedirect: false,
+      suggestExternalBrowser: false,
+    };
+  }
+
+  if (code === 'auth/operation-not-allowed') {
+    return {
+      message:
+        "La connexion par e-mail et mot de passe n'est pas encore activée dans Firebase Console (Authentication → Méthode de connexion → Adresse e-mail/Mot de passe).",
+      code,
+      suggestRedirect: false,
+      suggestExternalBrowser: false,
+    };
+  }
+
   if (inApp) {
     return {
       message:
