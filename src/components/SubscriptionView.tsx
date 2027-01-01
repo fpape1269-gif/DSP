@@ -43,7 +43,6 @@ export function SubscriptionView({
   const [copied, setCopied] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [senderPhone, setSenderPhone] = useState('');
-  const [waveReference, setWaveReference] = useState('');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -76,12 +75,11 @@ export function SubscriptionView({
       const created = await submitWavePayment({
         profile,
         senderPhone,
-        waveReference,
+        waveReference: '',
         note,
       });
       onPaymentSubmitted(created);
       setSenderPhone('');
-      setWaveReference('');
       setNote('');
       setModalOpen(false);
       onNotify(
@@ -389,20 +387,6 @@ export function SubscriptionView({
                   maxLength={LIMITS.senderPhoneMax}
                   placeholder="Ex. 77 123 45 67"
                   className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Référence de transaction Wave (optionnel)
-                </label>
-                <input
-                  type="text"
-                  value={waveReference}
-                  onChange={(e) => setWaveReference(e.target.value)}
-                  maxLength={LIMITS.waveRefMax}
-                  placeholder="Ex. T_ABC123456"
-                  className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                 />
               </div>
 
