@@ -288,7 +288,8 @@ service cloud.firestore {
                        isValidId(userId) &&
                        isOwner(userId) &&
                        isValidUser(incoming(), userId) &&
-                       incoming().email == request.auth.token.email &&
+                       request.auth.token.email is string &&
+                       incoming().email.lower() == request.auth.token.email.lower() &&
                        incoming().trialStartedAt == request.time &&
                        incoming().subscriptionStatus == 'trial' &&
                        incoming().subscriptionExpiresAt == null &&
@@ -489,7 +490,8 @@ service cloud.firestore {
                        isValidId(paymentId) &&
                        isValidPayment(incoming(), paymentId) &&
                        incoming().userId == request.auth.uid &&
-                       incoming().userEmail == request.auth.token.email &&
+                       request.auth.token.email is string &&
+                       incoming().userEmail.lower() == request.auth.token.email.lower() &&
                        incoming().status == 'pending' &&
                        incoming().reviewedAt == null &&
                        incoming().reviewedBy == null &&

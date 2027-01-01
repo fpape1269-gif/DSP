@@ -239,7 +239,7 @@ function AppInner() {
           );
         } else if (lower.includes('permission') || lower.includes('insufficient')) {
           setProfileError(
-            "Accès refusé lors de la création de votre profil. Vérifiez que votre adresse e-mail Google est vérifiée, ou reconnectez-vous.",
+            "Accès refusé lors de la préparation de votre profil. Cliquez sur « Réessayer » ou reconnectez-vous.",
           );
         } else {
           setProfileError(

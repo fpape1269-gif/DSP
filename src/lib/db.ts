@@ -40,10 +40,25 @@ import { clampString, detectFileKind, LIMITS, makeUniqueId, sanitizeId } from '.
 // User Profile & Resume Tracking
 // -----------------------------------------------------------------------------
 
+async function resolveVerifiedTokenEmail(user: User): Promise<string> {
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    const claimEmail =
+      typeof tokenResult.claims.email === 'string' ? tokenResult.claims.email : '';
+    if (claimEmail.trim()) {
+      return claimEmail.trim().toLowerCase();
+    }
+  } catch {
+    // Fall back to user.email
+  }
+  return (user.email || '').trim().toLowerCase();
+}
+
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
-  try {
+
+  const attempt = async (): Promise<UserProfile> => {
     const snap = await getDoc(ref);
     if (snap.exists()) {
       return snap.data() as UserProfile;
@@ -60,7 +75,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       (rawPhoto.startsWith('https://') || rawPhoto.startsWith('http://'))
         ? rawPhoto
         : '';
-    const email = (user.email || '').trim();
+    const email = clampString(await resolveVerifiedTokenEmail(user), LIMITS.emailMax);
 
     await setDoc(ref, {
       uid: user.uid,
@@ -97,7 +112,20 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       createdAt: nowTs,
       updatedAt: nowTs,
     };
+  };
+
+  try {
+    return await attempt();
   } catch (error) {
+    // Force-refresh ID token once if a brand-new session races Firestore rules
+    if (isPermissionDeniedError(error)) {
+      try {
+        await user.getIdToken(true);
+        return await attempt();
+      } catch (retryError) {
+        handleFirestoreError(retryError, OperationType.WRITE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -510,7 +538,7 @@ export async function submitWavePayment(params: {
     await setDoc(ref, {
       id,
       userId: params.profile.uid,
-      userEmail: clampString(params.profile.email, LIMITS.emailMax),
+      userEmail: clampString(params.profile.email, LIMITS.emailMax).toLowerCase(),
       userName: clampString(params.profile.displayName || 'Élève', LIMITS.displayNameMax),
       senderPhone: clampString(params.senderPhone, LIMITS.senderPhoneMax),
       waveReference: clampString(params.waveReference, LIMITS.waveRefMax),
