@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Download,
@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Lock,
   Printer,
+  Settings,
   Star,
   Type,
   X,
@@ -19,6 +20,7 @@ import {
   fetchLessonContent,
   fetchLessonFiles,
 } from '../lib/db';
+import { htmlToPlainText } from '../lib/documentHtml';
 import type {
   Lesson,
   LessonContent,
@@ -28,6 +30,7 @@ import type {
 } from '../lib/types';
 import { formatFileSize, isValidSafeHttpUrl, toPdfEmbedUrl } from '../lib/validation';
 import { DocumentViewer } from './DocumentViewer';
+import { LessonAudioPlayer } from './LessonAudioPlayer';
 
 interface LessonReaderViewProps {
   lesson: Lesson;
@@ -35,6 +38,10 @@ interface LessonReaderViewProps {
   isFavorite: boolean;
   initialScrollPercent: number;
   access: AccessSummary;
+  isDark: boolean;
+  ttsRate: number;
+  onTtsRateChange: (rate: number) => void;
+  onOpenSettings: () => void;
   onBack: () => void;
   onToggleFavorite: () => void;
   onSaveProgress: (scrollPercent: number) => void;
@@ -47,6 +54,10 @@ export function LessonReaderView({
   isFavorite,
   initialScrollPercent,
   access,
+  isDark,
+  ttsRate,
+  onTtsRateChange,
+  onOpenSettings,
   onBack,
   onToggleFavorite,
   onSaveProgress,
@@ -272,29 +283,37 @@ export function LessonReaderView({
   const legacyImages = (content?.images || []).filter((img) => isValidSafeHttpUrl(img.url));
   const legacyPdfs = (content?.pdfs || []).filter((pdf) => isValidSafeHttpUrl(pdf.url));
 
+  const spokenLessonText = useMemo(() => {
+    const bodyText = content?.body ? htmlToPlainText(content.body) : '';
+    return [lesson.title, lesson.description, bodyText]
+      .map((part) => (part || '').trim())
+      .filter(Boolean)
+      .join('. ');
+  }, [lesson.title, lesson.description, content?.body]);
+
   return (
-    <div className="min-h-screen bg-[#EEF2F0] print-bg flex flex-col">
+    <div className="min-h-screen bg-[#EEF2F0] dark:bg-black print-bg flex flex-col">
       {/* Calm ONLYOFFICE-Style Document Toolbar */}
-      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200/90">
+      <header className="no-print sticky top-0 z-30 bg-white dark:bg-black/95 dark:backdrop-blur-md border-b border-slate-200/90 dark:border-zinc-800">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={handleClose}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-1.5 -ml-1.5 rounded-lg text-sm font-medium text-slate-700 hover:text-emerald-700 hover:bg-slate-50 active:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[170px] sm:max-w-none"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-1.5 -ml-1.5 rounded-lg text-sm font-medium text-slate-700 dark:text-zinc-200 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-slate-50 dark:hover:bg-zinc-900 active:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[160px] sm:max-w-none"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               <span className="truncate">{subject?.name || 'Retour'}</span>
             </button>
-            <span className="hidden md:inline text-slate-300" aria-hidden="true">|</span>
-            <span className="hidden md:inline text-sm text-slate-600 truncate max-w-[320px]">
+            <span className="hidden md:inline text-slate-300 dark:text-zinc-700" aria-hidden="true">|</span>
+            <span className="hidden md:inline text-sm text-slate-600 dark:text-zinc-400 truncate max-w-[320px]">
               {lesson.title}
             </span>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
             {!locked && (
-              <span className="hidden sm:inline text-xs font-mono tabular-nums text-slate-500 mr-1">
+              <span className="hidden sm:inline text-xs font-mono tabular-nums text-slate-500 dark:text-zinc-400 mr-1">
                 {scrollPercent}%
               </span>
             )}
@@ -302,7 +321,7 @@ export function LessonReaderView({
               type="button"
               onClick={cycleFontSize}
               title="Zoom du texte"
-              className="inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 transition-colors cursor-pointer font-mono tabular-nums"
+              className="inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-zinc-100 active:bg-slate-200/70 transition-colors cursor-pointer font-mono tabular-nums"
             >
               <Type className="w-3.5 h-3.5" />
               <span>{zoomLabel}</span>
@@ -313,7 +332,7 @@ export function LessonReaderView({
                 onClick={() => window.print()}
                 title="Imprimer ou enregistrer en PDF"
                 aria-label="Imprimer ou enregistrer en PDF"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 transition-colors cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-zinc-100 active:bg-slate-200/70 transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
               </button>
@@ -324,18 +343,27 @@ export function LessonReaderView({
               aria-label={isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
               className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 isFavorite
-                  ? 'text-amber-500 hover:bg-amber-50'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                  : 'text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-900 hover:text-slate-900 dark:hover:text-zinc-100'
               }`}
             >
               <Star className="w-4 h-4" fill={isFavorite ? 'currentColor' : 'none'} />
             </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Paramètres"
+              aria-label="Paramètres"
+              className="w-9 h-9 ml-0.5 rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-emerald-700 dark:hover:text-emerald-400 inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
           </div>
         </div>
         {!locked && (
-          <div className="h-0.5 w-full bg-slate-100">
+          <div className="h-0.5 w-full bg-slate-100 dark:bg-zinc-900">
             <div
-              className="h-full bg-emerald-600 transition-[width] duration-150"
+              className="h-full bg-emerald-600 dark:bg-emerald-500 transition-[width] duration-150"
               style={{ width: `${scrollPercent}%` }}
             />
           </div>
@@ -344,10 +372,10 @@ export function LessonReaderView({
 
       {/* Elevated A4 Document Paper Sheet (full-bleed on phones for comfortable reading) */}
       <main className="flex-1 w-full px-0 sm:px-6 py-0 sm:py-10">
-        <article className="print-sheet max-w-[820px] mx-auto bg-white sm:border sm:border-slate-200/90 sm:shadow-xs sm:rounded-sm px-5 sm:px-14 py-6 sm:py-14 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] sm:pb-14 min-h-[calc(100vh-3.5rem)] sm:min-h-[75vh] flex flex-col">
+        <article className="print-sheet max-w-[820px] mx-auto bg-white dark:bg-[#0d0d0f] sm:border sm:border-slate-200/90 dark:sm:border-zinc-800 sm:shadow-xs sm:rounded-sm px-5 sm:px-14 py-6 sm:py-14 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] sm:pb-14 min-h-[calc(100vh-3.5rem)] sm:min-h-[75vh] flex flex-col">
           {/* Quiet Running Document Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 border-b border-slate-100 pb-3 mb-6 sm:mb-7">
-            <span className="font-medium text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-zinc-500 border-b border-slate-100 dark:border-zinc-800/80 pb-3 mb-6 sm:mb-7">
+            <span className="font-medium text-slate-500 dark:text-zinc-400">
               DSP DASP · {subject?.name || 'Cours'}
             </span>
             <span className="tabular-nums">
@@ -357,12 +385,12 @@ export function LessonReaderView({
             </span>
           </div>
 
-          <header className="mb-8">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-snug text-balance">
+          <header className="mb-6">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-zinc-50 tracking-tight leading-snug text-balance">
               {lesson.title}
             </h1>
             {lesson.description && (
-              <p className="text-sm sm:text-base text-slate-600 mt-2.5 leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-600 dark:text-zinc-400 mt-2.5 leading-relaxed">
                 {lesson.description}
               </p>
             )}
@@ -370,22 +398,22 @@ export function LessonReaderView({
 
           {loading ? (
             <div className="space-y-4 py-6">
-              <div className="h-5 bg-slate-100 rounded w-3/4 animate-pulse" />
-              <div className="h-4 bg-slate-100 rounded w-full animate-pulse" />
-              <div className="h-4 bg-slate-100 rounded w-5/6 animate-pulse" />
-              <div className="h-4 bg-slate-100 rounded w-2/3 animate-pulse" />
+              <div className="h-5 bg-slate-100 dark:bg-zinc-800 rounded w-3/4 animate-pulse" />
+              <div className="h-4 bg-slate-100 dark:bg-zinc-800 rounded w-full animate-pulse" />
+              <div className="h-4 bg-slate-100 dark:bg-zinc-800 rounded w-5/6 animate-pulse" />
+              <div className="h-4 bg-slate-100 dark:bg-zinc-800 rounded w-2/3 animate-pulse" />
             </div>
           ) : locked ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-8 sm:p-10 text-center my-auto">
-              <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-4">
+            <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/25 p-8 sm:p-10 text-center my-auto">
+              <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400 flex items-center justify-center mx-auto mb-4">
                 <Lock className="w-5 h-5" />
               </div>
-              <h2 className="font-display text-2xl font-bold text-slate-900 mb-2">
+              <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-zinc-50 mb-2">
                 Document verrouillé
               </h2>
-              <p className="text-sm sm:text-base text-slate-600 max-w-md mx-auto mb-6 leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-600 dark:text-zinc-400 max-w-md mx-auto mb-6 leading-relaxed">
                 Votre période d'essai gratuite de 1 jour est terminée. Activez votre abonnement
-                DSP DASP à <strong className="font-mono tabular-nums">{SUBSCRIPTION_PRICE_FCFA} FCFA</strong>{' '}
+                DSP DASP à <strong className="font-mono tabular-nums text-slate-900 dark:text-zinc-100">{SUBSCRIPTION_PRICE_FCFA} FCFA</strong>{' '}
                 via Wave (<span className="font-mono tabular-nums">{WAVE_PHONE_DISPLAY}</span>) pour
                 lire et télécharger toutes les leçons.
               </p>
@@ -399,13 +427,21 @@ export function LessonReaderView({
             </div>
           ) : (
             <div className="flex-1">
+              {/* Compact French Read-Aloud Audio Player */}
+              <LessonAudioPlayer
+                lessonKey={lesson.id}
+                text={spokenLessonText}
+                rate={ttsRate}
+                onRateChange={onTtsRateChange}
+              />
+
               {/* ONLYOFFICE-Style Document Body */}
               {content?.body ? (
-                <DocumentViewer content={content.body} fontScale={fontScale} />
+                <DocumentViewer content={content.body} fontScale={fontScale} isDark={isDark} />
               ) : (
                 documentFiles.length === 0 &&
                 imageFiles.length === 0 && (
-                  <p className="text-slate-500 text-sm italic">
+                  <p className="text-slate-500 dark:text-zinc-400 text-sm italic">
                     Cette leçon ne contient pas encore de texte rédigé.
                   </p>
                 )
@@ -413,8 +449,8 @@ export function LessonReaderView({
 
             {/* Attached Images Gallery (uploaded + legacy URLs) */}
             {(imageFiles.length > 0 || legacyImages.length > 0) && (
-              <section className="mt-12 pt-8 border-t border-slate-200">
-                <h2 className="font-display text-xl font-semibold text-slate-900 mb-5">
+              <section className="mt-12 pt-8 border-t border-slate-200 dark:border-zinc-800">
+                <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-zinc-50 mb-5">
                   Illustrations et schémas
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -424,7 +460,7 @@ export function LessonReaderView({
                     return (
                       <figure
                         key={imgRec.id}
-                        className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50"
+                        className="rounded-xl border border-slate-200 dark:border-zinc-800 overflow-hidden bg-slate-50 dark:bg-zinc-900"
                       >
                         {src ? (
                           <button
@@ -438,22 +474,22 @@ export function LessonReaderView({
                               src={src}
                               alt={imgRec.title}
                               referrerPolicy="no-referrer"
-                              className="w-full h-56 object-cover bg-slate-100"
+                              className="w-full h-56 object-cover bg-slate-100 dark:bg-zinc-800"
                             />
                           </button>
                         ) : (
-                          <div className="w-full h-56 flex items-center justify-center text-slate-400 text-xs">
+                          <div className="w-full h-56 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-xs">
                             <ImageIcon className="w-5 h-5 mr-2" />
                             Chargement…
                           </div>
                         )}
-                        <figcaption className="px-4 py-2.5 text-xs text-slate-600 bg-white border-t border-slate-100 flex items-center justify-between gap-2">
+                        <figcaption className="px-4 py-2.5 text-xs text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-950 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                           <span className="truncate">{imgRec.title}</span>
                           {src && (
                             <a
                               href={src}
                               download={imgRec.fileName}
-                              className="text-emerald-700 hover:underline shrink-0"
+                              className="text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
                             >
                               Télécharger
                             </a>
@@ -466,7 +502,7 @@ export function LessonReaderView({
                   {legacyImages.map((img) => (
                     <figure
                       key={img.id}
-                      className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50"
+                      className="rounded-xl border border-slate-200 dark:border-zinc-800 overflow-hidden bg-slate-50 dark:bg-zinc-900"
                     >
                       <button
                         type="button"
@@ -477,11 +513,11 @@ export function LessonReaderView({
                           src={img.url}
                           alt={img.title || 'Illustration de cours'}
                           referrerPolicy="no-referrer"
-                          className="w-full h-56 object-cover bg-slate-100"
+                          className="w-full h-56 object-cover bg-slate-100 dark:bg-zinc-800"
                         />
                       </button>
                       {img.title && (
-                        <figcaption className="px-4 py-2.5 text-xs text-slate-600 bg-white border-t border-slate-100">
+                        <figcaption className="px-4 py-2.5 text-xs text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-950 border-t border-slate-100 dark:border-zinc-800">
                           {img.title}
                         </figcaption>
                       )}
@@ -493,30 +529,30 @@ export function LessonReaderView({
 
             {/* Attached Documents & PDFs (uploaded + legacy URLs) */}
             {(documentFiles.length > 0 || legacyPdfs.length > 0) && (
-              <section className="mt-12 pt-8 border-t border-slate-200">
-                <h2 className="font-display text-xl font-semibold text-slate-900 mb-4">
+              <section className="mt-12 pt-8 border-t border-slate-200 dark:border-zinc-800">
+                <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-zinc-50 mb-4">
                   Documents joints
                 </h2>
 
-                <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white mb-5">
+                <div className="divide-y divide-slate-200 dark:divide-zinc-800 border border-slate-200 dark:border-zinc-800 rounded-xl overflow-hidden bg-white dark:bg-zinc-950 mb-5">
                   {documentFiles.map((docRec) => (
                     <div
                       key={docRec.id}
                       className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center shrink-0">
                           {docRec.kind === 'pdf' ? (
-                            <FileText className="w-5 h-5 text-red-600" />
+                            <FileText className="w-5 h-5 text-red-600 dark:text-red-400" />
                           ) : (
-                            <FileIcon className="w-5 h-5 text-sky-700" />
+                            <FileIcon className="w-5 h-5 text-sky-700 dark:text-sky-400" />
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-slate-900 truncate">
+                          <p className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
                             {docRec.title}
                           </p>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-500 dark:text-zinc-400">
                             {docRec.kind === 'pdf' ? 'PDF' : 'Document'}
                             {docRec.sizeBytes > 0 ? ` · ${formatFileSize(docRec.sizeBytes)}` : ''}
                           </p>
@@ -531,8 +567,8 @@ export function LessonReaderView({
                             onClick={() => void handleOpenUploadedPdf(docRec)}
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                               activePdf?.id === docRec.id
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800'
                             }`}
                           >
                             {loadingFileId === docRec.id ? 'Ouverture…' : 'Lire'}
@@ -566,10 +602,10 @@ export function LessonReaderView({
                       className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
-                          <FileText className="w-5 h-5 text-red-600" />
+                        <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center shrink-0">
+                          <FileText className="w-5 h-5 text-red-600 dark:text-red-400" />
                         </div>
-                        <p className="text-sm font-medium text-slate-900 truncate">{pdf.title}</p>
+                        <p className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">{pdf.title}</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -584,8 +620,8 @@ export function LessonReaderView({
                           }
                           className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
                             activePdf?.id === pdf.id
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800'
                           }`}
                         >
                           Lire
@@ -605,9 +641,9 @@ export function LessonReaderView({
                 </div>
 
                 {activePdf && (
-                  <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                    <div className="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-4">
-                      <p className="text-sm font-medium text-slate-900 truncate">
+                  <div className="rounded-xl border border-slate-200 dark:border-zinc-800 overflow-hidden bg-slate-50 dark:bg-zinc-900">
+                    <div className="px-4 py-3 bg-white dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-4">
+                      <p className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
                         {activePdf.title}
                       </p>
                       {activePdf.externalUrl && (
@@ -615,7 +651,7 @@ export function LessonReaderView({
                           href={activePdf.externalUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:text-emerald-800 whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0"
                         >
                           Plein écran
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -634,11 +670,11 @@ export function LessonReaderView({
             )}
 
             {/* End of Document Actions */}
-            <div className="no-print mt-14 pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
+            <div className="no-print mt-14 pt-6 border-t border-slate-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-4">
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl sm:rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 active:scale-[0.99] transition-all cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl sm:rounded-lg border border-slate-200 dark:border-zinc-700 text-sm font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900 active:scale-[0.99] transition-all cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Retour aux leçons
@@ -647,7 +683,7 @@ export function LessonReaderView({
             </div>
           )}
           {/* Subtle Document Footer */}
-          <footer className="mt-10 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          <footer className="mt-10 pt-4 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between text-[11px] text-slate-400 dark:text-zinc-500">
             <span>DSP DASP</span>
             <span>{subject?.name || 'Cours'} · Document de révision</span>
           </footer>

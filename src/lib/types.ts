@@ -4,6 +4,7 @@ export type SubscriptionStatus = 'trial' | 'active' | 'expired';
 export type PaymentStatus = 'pending' | 'approved' | 'rejected';
 export type AccessState = 'admin' | 'active' | 'trial' | 'expired';
 export type ViewMode = 'grid' | 'list';
+export type ThemeMode = 'light' | 'dark';
 
 export type AppRoute =
   | 'home'
@@ -18,6 +19,12 @@ export interface MediaAttachment {
   id: string;
   title: string;
   url: string;
+}
+
+export interface LessonReferenceQuestion {
+  id: string;
+  question: string;
+  answer: string;
 }
 
 export interface UserProfile {
@@ -67,6 +74,7 @@ export interface LessonContent {
   body: string;
   images: MediaAttachment[];
   pdfs: MediaAttachment[];
+  aiQuestions?: LessonReferenceQuestion[];
   updatedAt: Timestamp | null;
 }
 

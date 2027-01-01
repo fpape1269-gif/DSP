@@ -6,6 +6,7 @@ import {
   EyeOff,
   Paperclip,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   X,
@@ -54,6 +55,8 @@ export function AdminDashboardView({
 }: AdminDashboardViewProps) {
   const [tab, setTab] = useState<AdminTab>('lessons');
   const [filterSubjectId, setFilterSubjectId] = useState<string>('all');
+  const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [editingLesson, setEditingLesson] = useState<Lesson | null | undefined>(undefined);
   const [focusDocsOnEdit, setFocusDocsOnEdit] = useState(false);
   const [students, setStudents] = useState<UserProfile[]>([]);
@@ -91,6 +94,26 @@ export function AdminDashboardView({
     if (filterSubjectId === 'all') return lessons;
     return lessons.filter((l) => l.subjectId === filterSubjectId);
   }, [lessons, filterSubjectId]);
+
+  const filteredPayments = useMemo(() => {
+    const q = paymentSearch.trim().toLowerCase();
+    return payments.filter((p) => {
+      if (paymentStatusFilter !== 'all' && p.status !== paymentStatusFilter) return false;
+      if (!q) return true;
+      const haystack = [
+        p.userName,
+        p.userEmail,
+        p.senderPhone,
+        p.waveReference,
+        p.note,
+      ]
+        .join(' ')
+        .toLowerCase();
+      const phoneDigits = p.senderPhone.replace(/\D/g, '');
+      const qDigits = q.replace(/\D/g, '');
+      return haystack.includes(q) || (qDigits.length >= 3 && phoneDigits.includes(qDigits));
+    });
+  }, [payments, paymentSearch, paymentStatusFilter]);
 
   useEffect(() => {
     if (tab !== 'students') return;
@@ -315,12 +338,12 @@ export function AdminDashboardView({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-10 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-200 mb-6 sm:mb-7">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-200 dark:border-zinc-800 mb-6 sm:mb-7">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
             Espace administrateur
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <p className="text-sm text-slate-600 dark:text-zinc-400 mt-1">
             Gérez vos matières, leçons, publications et validations manuelles de paiements Wave.
           </p>
         </div>
@@ -332,7 +355,7 @@ export function AdminDashboardView({
             className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-4 py-2 rounded-xl sm:rounded-lg text-sm font-medium active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap ${
               tab === 'subjects'
                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'border border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100'
+                : 'border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
             }`}
           >
             <Plus className="w-4 h-4" />
@@ -347,7 +370,7 @@ export function AdminDashboardView({
               }}
               className={`inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[38px] px-4 py-2 rounded-xl sm:rounded-lg text-sm font-medium active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap ${
                 tab === 'subjects'
-                  ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800'
                   : 'bg-emerald-600 text-white hover:bg-emerald-700'
               }`}
             >
@@ -360,12 +383,12 @@ export function AdminDashboardView({
 
       {/* Quick Starter Setup Callout if Catalog Empty */}
       {(subjects.length === 0 || lessons.length === 0) && (
-        <div className="mb-7 rounded-xl border border-emerald-200 bg-emerald-50/50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="mb-7 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="font-display text-sm font-semibold text-slate-900">
+            <p className="font-display text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Démarrage rapide DSP DASP
             </p>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5">
               Initialisez en un clic les 6 matières (SVT, GH, EC COM, GO, MATHS, MUSIQUE) et des
               fiches de cours d'exemple modifiables.
             </p>
@@ -387,7 +410,7 @@ export function AdminDashboardView({
                 type="button"
                 disabled={busyId === 'seed-lessons'}
                 onClick={handleSeedSampleLessons}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white border border-emerald-300 text-emerald-800 text-xs font-medium hover:bg-emerald-50 disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-50 dark:hover:bg-emerald-950 disabled:opacity-60 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 {busyId === 'seed-lessons' ? 'Ajout…' : 'Ajouter des leçons d’exemple'}
@@ -398,7 +421,7 @@ export function AdminDashboardView({
       )}
 
       {/* Segmented Tabs */}
-      <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 w-fit mb-7 overflow-x-auto max-w-full">
+      <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-zinc-900 border border-transparent dark:border-zinc-800 w-fit mb-7 overflow-x-auto max-w-full">
         {(
           [
             { id: 'lessons', label: `Leçons (${lessons.length})` },
@@ -419,8 +442,8 @@ export function AdminDashboardView({
             onClick={() => setTab(item.id)}
             className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               tab === item.id
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-50 shadow-xs'
+                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
             }`}
           >
             {item.label}
@@ -438,8 +461,8 @@ export function AdminDashboardView({
                 onClick={() => setFilterSubjectId('all')}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer ${
                   filterSubjectId === 'all'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Toutes
@@ -451,8 +474,8 @@ export function AdminDashboardView({
                   onClick={() => setFilterSubjectId(s.id)}
                   className={`px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer ${
                     filterSubjectId === s.id
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   {s.name}
@@ -462,13 +485,13 @@ export function AdminDashboardView({
           )}
 
           {filteredLessons.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-10 text-center text-sm text-slate-500">
+            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-900/50 p-10 text-center text-sm text-slate-500 dark:text-zinc-400">
               Aucune leçon dans cette sélection.
             </div>
           ) : (
-            <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+            <div className="border border-slate-200 dark:border-zinc-800 rounded-xl overflow-x-auto bg-white dark:bg-[#111113]">
               <table className="w-full text-sm text-left min-w-[680px]">
-                <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
+                <thead className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900 text-xs font-medium text-slate-600 dark:text-zinc-400">
                   <tr>
                     <th className="px-5 py-3">Leçon</th>
                     <th className="px-5 py-3">Matière</th>
@@ -477,7 +500,7 @@ export function AdminDashboardView({
                     <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
                   {filteredLessons.map((lesson) => {
                     const media: string[] = [];
                     if (lesson.hasImages) media.push('Images');
@@ -485,23 +508,23 @@ export function AdminDashboardView({
                     return (
                       <tr key={lesson.id}>
                         <td className="px-5 py-3.5 max-w-xs">
-                          <p className="font-medium text-slate-900 truncate">{lesson.title}</p>
-                          <p className="text-xs text-slate-500 truncate mt-0.5">
+                          <p className="font-medium text-slate-900 dark:text-zinc-100 truncate">{lesson.title}</p>
+                          <p className="text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
                             {lesson.description || '—'}
                           </p>
                         </td>
-                        <td className="px-5 py-3.5 text-slate-700 whitespace-nowrap">
+                        <td className="px-5 py-3.5 text-slate-700 dark:text-zinc-300 whitespace-nowrap">
                           {subjectById[lesson.subjectId]?.name || lesson.subjectId}
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">
+                        <td className="px-5 py-3.5 text-xs text-slate-500 dark:text-zinc-400 whitespace-nowrap">
                           {media.length > 0 ? media.join(' · ') : 'Texte'} ·{' '}
                           <span className="tabular-nums">{lesson.estimatedMinutes} min</span>
                         </td>
                         <td className="px-5 py-3.5 whitespace-nowrap">
                           {lesson.published ? (
-                            <span className="text-emerald-700 font-medium text-xs">Publiée</span>
+                            <span className="text-emerald-700 dark:text-emerald-400 font-medium text-xs">Publiée</span>
                           ) : (
-                            <span className="text-slate-500 text-xs">Brouillon</span>
+                            <span className="text-slate-500 dark:text-zinc-400 text-xs">Brouillon</span>
                           )}
                         </td>
                         <td className="px-5 py-3.5 whitespace-nowrap">
@@ -511,7 +534,7 @@ export function AdminDashboardView({
                               disabled={busyId === lesson.id}
                               onClick={() => void handleTogglePublished(lesson)}
                               title={lesson.published ? 'Dépublier' : 'Publier'}
-                              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100 cursor-pointer"
                             >
                               {lesson.published ? (
                                 <EyeOff className="w-4 h-4" />
@@ -526,7 +549,7 @@ export function AdminDashboardView({
                                 setEditingLesson(lesson);
                               }}
                               title="Ajouter un document"
-                              className="p-1.5 rounded-lg text-slate-500 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-700 dark:hover:text-emerald-400 cursor-pointer"
                             >
                               <Paperclip className="w-4 h-4" />
                             </button>
@@ -537,7 +560,7 @@ export function AdminDashboardView({
                                 setEditingLesson(lesson);
                               }}
                               title="Modifier"
-                              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-emerald-700 cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-emerald-700 dark:hover:text-emerald-400 cursor-pointer"
                             >
                               <Edit3 className="w-4 h-4" />
                             </button>
@@ -551,7 +574,7 @@ export function AdminDashboardView({
                                 })
                               }
                               title="Supprimer"
-                              className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -573,20 +596,20 @@ export function AdminDashboardView({
           <button
             type="button"
             onClick={() => openSubjectModal('new')}
-            className="min-h-[140px] rounded-2xl sm:rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 hover:bg-emerald-50 hover:border-emerald-400 active:scale-[0.99] p-5 flex flex-col items-center justify-center gap-2 text-emerald-800 transition-all cursor-pointer"
+            className="min-h-[140px] rounded-2xl sm:rounded-xl border-2 border-dashed border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/25 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-emerald-400 active:scale-[0.99] p-5 flex flex-col items-center justify-center gap-2 text-emerald-800 dark:text-emerald-300 transition-all cursor-pointer"
           >
-            <span className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
+            <span className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center">
               <Plus className="w-5 h-5" />
             </span>
             <span className="font-display text-sm font-semibold">Ajouter une matière</span>
-            <span className="text-xs text-emerald-700/80">
+            <span className="text-xs text-emerald-700/80 dark:text-emerald-400/80">
               Nom, code, couleur et icône
             </span>
           </button>
           {subjects.map((subject) => (
             <div
               key={subject.id}
-              className="rounded-2xl sm:rounded-xl border border-slate-200 bg-white p-5 flex flex-col gap-3"
+              className="rounded-2xl sm:rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#111113] p-5 flex flex-col gap-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <SubjectIcon icon={subject.icon} color={subject.color} size="md" />
@@ -595,7 +618,7 @@ export function AdminDashboardView({
                     type="button"
                     onClick={() => openSubjectModal(subject)}
                     aria-label="Modifier la matière"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-100 cursor-pointer"
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
@@ -609,18 +632,18 @@ export function AdminDashboardView({
                       })
                     }
                     aria-label="Supprimer la matière"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 dark:text-zinc-500 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
               <div>
-                <h3 className="font-display text-lg font-bold text-slate-900">{subject.name}</h3>
-                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-50">{subject.name}</h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
                   Code : {subject.code} · Ordre : {subject.order}
                 </p>
-                <p className="text-sm text-slate-600 mt-2 line-clamp-2">{subject.description}</p>
+                <p className="text-sm text-slate-600 dark:text-zinc-400 mt-2 line-clamp-2">{subject.description}</p>
               </div>
             </div>
           ))}
@@ -631,84 +654,141 @@ export function AdminDashboardView({
       {tab === 'payments' && (
         <div className="space-y-4">
           {payments.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-10 text-center text-sm text-slate-500">
+            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-900/50 p-10 text-center text-sm text-slate-500 dark:text-zinc-400">
               Aucune déclaration de paiement Wave reçue.
             </div>
           ) : (
-            <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
-              <table className="w-full text-sm text-left min-w-[780px]">
-                <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
-                  <tr>
-                    <th className="px-5 py-3">Élève</th>
-                    <th className="px-5 py-3">Numéro Wave / Réf.</th>
-                    <th className="px-5 py-3">Date</th>
-                    <th className="px-5 py-3">Montant</th>
-                    <th className="px-5 py-3">Statut</th>
-                    <th className="px-5 py-3 text-right">Validation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {payments.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-slate-900">{p.userName}</p>
-                        <p className="text-xs text-slate-500">{p.userEmail}</p>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <p className="font-mono tabular-nums text-slate-900">{p.senderPhone}</p>
-                        <p className="text-xs text-slate-500 font-mono">
-                          {p.waveReference || 'Sans réf.'}
-                          {p.note ? ` · ${p.note}` : ''}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                        {formatDateTimeFr(p.createdAt?.toMillis() ?? null)}
-                      </td>
-                      <td className="px-5 py-3.5 font-mono tabular-nums font-medium text-slate-900 whitespace-nowrap">
-                        {p.amount} {p.currency}
-                      </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        {p.status === 'approved' ? (
-                          <span className="text-emerald-700 font-medium text-xs">Validé</span>
-                        ) : p.status === 'rejected' ? (
-                          <span className="text-red-600 font-medium text-xs">Refusé</span>
-                        ) : (
-                          <span className="text-amber-700 font-medium text-xs">En attente</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 whitespace-nowrap">
-                        {p.status === 'pending' ? (
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={busyId === p.id}
-                              onClick={() => void handleApprovePayment(p)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              Valider (+30j)
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === p.id}
-                              onClick={() => void handleRejectPayment(p)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-xs font-medium hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-60 cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                              Refuser
-                            </button>
-                          </div>
-                        ) : (
-                          <p className="text-xs text-slate-400 text-right tabular-nums">
-                            {formatDateTimeFr(p.reviewedAt?.toMillis() ?? null)}
-                          </p>
-                        )}
-                      </td>
-                    </tr>
+            <>
+              {/* Search Bar & Status Filter */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={paymentSearch}
+                    onChange={(e) => setPaymentSearch(e.target.value)}
+                    placeholder="Rechercher par nom, e-mail, téléphone Wave ou référence…"
+                    aria-label="Rechercher un paiement"
+                    className="w-full h-11 pl-10 pr-20 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  />
+                  {paymentSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentSearch('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 cursor-pointer"
+                    >
+                      Effacer
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+                  {(
+                    [
+                      { id: 'all', label: 'Tous' },
+                      { id: 'pending', label: 'En attente' },
+                      { id: 'approved', label: 'Validés' },
+                      { id: 'rejected', label: 'Refusés' },
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setPaymentStatusFilter(st.id)}
+                      className={`h-9 px-3 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        paymentStatusFilter === st.id
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </div>
+              </div>
+
+              {filteredPayments.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-900/50 p-10 text-center text-sm text-slate-500 dark:text-zinc-400">
+                  {paymentSearch.trim()
+                    ? `Aucun paiement ne correspond à « ${paymentSearch.trim()} ».`
+                    : 'Aucun paiement dans ce statut.'}
+                </div>
+              ) : (
+                <div className="border border-slate-200 dark:border-zinc-800 rounded-xl overflow-x-auto bg-white dark:bg-[#111113]">
+                  <table className="w-full text-sm text-left min-w-[780px]">
+                    <thead className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900 text-xs font-medium text-slate-600 dark:text-zinc-400">
+                      <tr>
+                        <th className="px-5 py-3">Élève</th>
+                        <th className="px-5 py-3">Numéro Wave / Réf.</th>
+                        <th className="px-5 py-3">Date</th>
+                        <th className="px-5 py-3">Montant</th>
+                        <th className="px-5 py-3">Statut</th>
+                        <th className="px-5 py-3 text-right">Validation</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
+                      {filteredPayments.map((p) => (
+                        <tr key={p.id}>
+                          <td className="px-5 py-3.5">
+                            <p className="font-medium text-slate-900 dark:text-zinc-100">{p.userName}</p>
+                            <p className="text-xs text-slate-500 dark:text-zinc-400">{p.userEmail}</p>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <p className="font-mono tabular-nums text-slate-900 dark:text-zinc-100">{p.senderPhone}</p>
+                            <p className="text-xs text-slate-500 dark:text-zinc-400 font-mono">
+                              {p.waveReference || 'Sans réf.'}
+                              {p.note ? ` · ${p.note}` : ''}
+                            </p>
+                          </td>
+                          <td className="px-5 py-3.5 text-xs text-slate-600 dark:text-zinc-400 tabular-nums whitespace-nowrap">
+                            {formatDateTimeFr(p.createdAt?.toMillis() ?? null)}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono tabular-nums font-medium text-slate-900 dark:text-zinc-100 whitespace-nowrap">
+                            {p.amount} {p.currency}
+                          </td>
+                          <td className="px-5 py-3.5 whitespace-nowrap">
+                            {p.status === 'approved' ? (
+                              <span className="text-emerald-700 dark:text-emerald-400 font-medium text-xs">Validé</span>
+                            ) : p.status === 'rejected' ? (
+                              <span className="text-red-600 dark:text-red-400 font-medium text-xs">Refusé</span>
+                            ) : (
+                              <span className="text-amber-700 dark:text-amber-400 font-medium text-xs">En attente</span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 whitespace-nowrap">
+                            {p.status === 'pending' ? (
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  disabled={busyId === p.id}
+                                  onClick={() => void handleApprovePayment(p)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  Valider (+30j)
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === p.id}
+                                  onClick={() => void handleRejectPayment(p)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 dark:hover:text-red-300 hover:border-red-200 dark:hover:border-red-900 disabled:opacity-60 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  Refuser
+                                </button>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-slate-400 dark:text-zinc-500 text-right tabular-nums">
+                                {formatDateTimeFr(p.reviewedAt?.toMillis() ?? null)}
+                              </p>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -717,15 +797,15 @@ export function AdminDashboardView({
       {tab === 'students' && (
         <div>
           {loadingStudents ? (
-            <p className="text-sm text-slate-500 py-8 text-center">Chargement des comptes…</p>
+            <p className="text-sm text-slate-500 dark:text-zinc-400 py-8 text-center">Chargement des comptes…</p>
           ) : students.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-10 text-center text-sm text-slate-500">
+            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-900/50 p-10 text-center text-sm text-slate-500 dark:text-zinc-400">
               Aucun compte élève enregistré.
             </div>
           ) : (
-            <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+            <div className="border border-slate-200 dark:border-zinc-800 rounded-xl overflow-x-auto bg-white dark:bg-[#111113]">
               <table className="w-full text-sm text-left min-w-[700px]">
-                <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
+                <thead className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900 text-xs font-medium text-slate-600 dark:text-zinc-400">
                   <tr>
                     <th className="px-5 py-3">Élève</th>
                     <th className="px-5 py-3">Statut</th>
@@ -733,7 +813,7 @@ export function AdminDashboardView({
                     <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
                   {students.map((student) => {
                     const expMs = student.subscriptionExpiresAt?.toMillis() ?? null;
                     const isSubActive =
@@ -741,21 +821,21 @@ export function AdminDashboardView({
                     return (
                       <tr key={student.uid}>
                         <td className="px-5 py-3.5">
-                          <p className="font-medium text-slate-900">{student.displayName}</p>
-                          <p className="text-xs text-slate-500">{student.email}</p>
+                          <p className="font-medium text-slate-900 dark:text-zinc-100">{student.displayName}</p>
+                          <p className="text-xs text-slate-500 dark:text-zinc-400">{student.email}</p>
                         </td>
                         <td className="px-5 py-3.5 whitespace-nowrap">
                           {isSubActive ? (
-                            <span className="text-emerald-700 text-xs font-medium">
+                            <span className="text-emerald-700 dark:text-emerald-400 text-xs font-medium">
                               Abonné actif
                             </span>
                           ) : student.subscriptionStatus === 'trial' ? (
-                            <span className="text-slate-700 text-xs">Essai 24h</span>
+                            <span className="text-slate-700 dark:text-zinc-300 text-xs">Essai 24h</span>
                           ) : (
-                            <span className="text-amber-700 text-xs font-medium">Expiré</span>
+                            <span className="text-amber-700 dark:text-amber-400 text-xs font-medium">Expiré</span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        <td className="px-5 py-3.5 text-xs text-slate-600 dark:text-zinc-400 tabular-nums whitespace-nowrap">
                           {expMs ? formatDateFr(expMs) : '—'}
                         </td>
                         <td className="px-5 py-3.5 whitespace-nowrap">
@@ -764,7 +844,7 @@ export function AdminDashboardView({
                               type="button"
                               disabled={busyId === student.uid}
                               onClick={() => void handleManualSubscription(student, 'extend')}
-                              className="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-medium hover:bg-emerald-100 cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 text-xs font-medium hover:bg-emerald-100 dark:hover:bg-emerald-950/80 cursor-pointer"
                             >
                               +30 jours
                             </button>
@@ -773,7 +853,7 @@ export function AdminDashboardView({
                                 type="button"
                                 disabled={busyId === student.uid}
                                 onClick={() => void handleManualSubscription(student, 'expire')}
-                                className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-medium hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 dark:hover:text-red-300 cursor-pointer"
                               >
                                 Suspendre
                               </button>
@@ -793,28 +873,28 @@ export function AdminDashboardView({
       {/* Subject Create/Edit Bottom Sheet (Mobile) / Modal (Desktop) */}
       {subjectModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] p-0 sm:p-4 flex items-end sm:items-center justify-center"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] p-0 sm:p-4 flex items-end sm:items-center justify-center"
           onClick={() => setSubjectModal(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-white border-t sm:border border-slate-200 p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#111113] border-t sm:border border-slate-200 dark:border-zinc-800 p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6 max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div
               aria-hidden="true"
-              className="sm:hidden w-10 h-1 rounded-full bg-slate-300 mx-auto mb-4"
+              className="sm:hidden w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto mb-4"
             />
             <div className="flex items-center justify-between mb-5">
-              <h2 className="font-display text-lg font-bold text-slate-900">
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-50">
                 {subjectModal === 'new' ? 'Nouvelle matière' : 'Modifier la matière'}
               </h2>
               <button
                 type="button"
                 onClick={() => setSubjectModal(null)}
                 aria-label="Fermer"
-                className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-lg text-slate-400 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -823,7 +903,7 @@ export function AdminDashboardView({
             {subjectError && (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+                className="mb-4 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300"
               >
                 {subjectError}
               </div>
@@ -831,7 +911,7 @@ export function AdminDashboardView({
 
             <form onSubmit={handleSaveSubject} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
                   Nom de la matière *
                 </label>
                 <input
@@ -841,12 +921,12 @@ export function AdminDashboardView({
                   onChange={(e) => handleSubjectNameChange(e.target.value)}
                   maxLength={LIMITS.subjectNameMax}
                   placeholder="Ex. Physique-Chimie, Anglais, SVT…"
-                  className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                  className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
                     Code court *
                   </label>
                   <input
@@ -859,11 +939,11 @@ export function AdminDashboardView({
                     }}
                     maxLength={LIMITS.subjectCodeMax}
                     placeholder="Ex. PC"
-                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
                     Ordre
                   </label>
                   <input
@@ -872,12 +952,12 @@ export function AdminDashboardView({
                     max={1000}
                     value={subOrder}
                     onChange={(e) => setSubOrder(Number(e.target.value) || 0)}
-                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 text-base sm:text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1">
                   Description
                 </label>
                 <textarea
@@ -886,12 +966,12 @@ export function AdminDashboardView({
                   onChange={(e) => setSubDesc(e.target.value)}
                   maxLength={LIMITS.subjectDescMax}
                   placeholder="Courte présentation de la matière…"
-                  className="w-full px-3 py-2 rounded-xl sm:rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-none"
+                  className="w-full px-3 py-2 rounded-xl sm:rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 resize-none"
                 />
               </div>
               <div className="space-y-3 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1.5">
                     Couleur
                   </label>
                   <div className="flex flex-wrap gap-2">
@@ -902,7 +982,7 @@ export function AdminDashboardView({
                         title={c.label}
                         onClick={() => setSubColor(c.value)}
                         className={`w-8 h-8 sm:w-6 sm:h-6 rounded-full cursor-pointer transition-transform ${
-                          subColor === c.value ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : ''
+                          subColor === c.value ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-zinc-100 dark:ring-offset-zinc-900 scale-105' : ''
                         }`}
                         style={{ backgroundColor: c.value }}
                       />
@@ -910,13 +990,13 @@ export function AdminDashboardView({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1.5">
                     Icône
                   </label>
                   <select
                     value={subIcon}
                     onChange={(e) => setSubIcon(e.target.value)}
-                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    className="w-full h-11 sm:h-10 px-3 rounded-xl sm:rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   >
                     {SUBJECT_ICON_OPTIONS.map((ic) => (
                       <option key={ic.id} value={ic.id}>
@@ -930,7 +1010,7 @@ export function AdminDashboardView({
                 <button
                   type="button"
                   onClick={() => setSubjectModal(null)}
-                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl sm:rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl sm:rounded-lg border border-slate-200 dark:border-zinc-700 text-sm font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   Annuler
                 </button>
@@ -954,27 +1034,27 @@ export function AdminDashboardView({
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/50 p-4 flex items-center justify-center"
+          className="fixed inset-0 z-50 bg-slate-950/60 p-4 flex items-center justify-center"
           onClick={() => setConfirmDelete(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#111113] border border-slate-200 dark:border-zinc-800 p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="font-display text-lg font-bold text-slate-900 mb-2">
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-50 mb-2">
               Confirmer la suppression
             </h2>
-            <p className="text-sm text-slate-600 mb-5">
+            <p className="text-sm text-slate-600 dark:text-zinc-400 mb-5">
               Voulez-vous supprimer définitivement{' '}
-              <strong className="text-slate-900">« {confirmDelete.label} »</strong> ?
+              <strong className="text-slate-900 dark:text-zinc-100">« {confirmDelete.label} »</strong> ?
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
-                className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 text-sm font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 Annuler
               </button>

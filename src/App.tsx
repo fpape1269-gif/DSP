@@ -21,9 +21,11 @@ import { HomeView } from './components/HomeView';
 import { LessonReaderView } from './components/LessonReaderView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { QuizView } from './components/QuizView';
+import { SettingsModal } from './components/SettingsModal';
 import { StudentLibraryView } from './components/StudentLibraryView';
 import { SubjectLessonsView } from './components/SubjectLessonsView';
 import { SubscriptionView } from './components/SubscriptionView';
+import { readStoredTtsRate, useTheme, writeStoredTtsRate } from './hooks/useTheme';
 import { computeAccessSummary } from './lib/access';
 import { ADMIN_EMAIL } from './lib/constants';
 import {
@@ -35,6 +37,7 @@ import {
   fetchPayments,
   fetchSubjects,
   removeFavorite,
+  updateUserDisplayName,
   updateUserLastLesson,
   upsertHistoryItem,
 } from './lib/db';
@@ -93,8 +96,16 @@ function AppInner() {
     }
   });
 
+  const { theme, isDark, setTheme } = useTheme();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [ttsRate, setTtsRate] = useState<number>(() => readStoredTtsRate());
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const handleTtsRateChange = useCallback((rate: number) => {
+    setTtsRate(rate);
+    writeStoredTtsRate(rate);
+  }, []);
 
   const notify = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ message, tone });
@@ -102,6 +113,16 @@ function AppInner() {
       setToast((prev) => (prev?.message === message ? null : prev));
     }, 3600);
   }, []);
+
+  const handleSaveDisplayName = useCallback(
+    async (newName: string) => {
+      if (!fbUser) return;
+      const savedName = await updateUserDisplayName(fbUser.uid, newName);
+      setProfile((prev) => (prev ? { ...prev, displayName: savedName } : prev));
+      notify('Profil mis à jour.', 'success');
+    },
+    [fbUser, notify],
+  );
 
   // Validate Firestore connectivity once on boot
   useEffect(() => {
@@ -515,11 +536,11 @@ function AppInner() {
   if (!profile) {
     return (
       <>
-        <div className="min-h-screen bg-white flex items-center justify-center px-5">
+        <div className="min-h-screen bg-white dark:bg-black flex items-center justify-center px-5">
           <div className="w-full max-w-sm text-center">
-            <p className="font-display text-xl font-bold text-slate-900 tracking-tight">DSP DASP</p>
+            <p className="font-display text-xl font-bold text-slate-900 dark:text-zinc-50 tracking-tight">DSP DASP</p>
             {profileError ? (
-              <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800 space-y-3">
+              <div className="mt-5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-4 text-sm text-red-800 dark:text-red-300 space-y-3">
                 <p className="leading-relaxed">{profileError}</p>
                 {profileErrorDetail && (
                   <p className="text-[11px] font-mono text-red-700/80 break-words">
@@ -592,10 +613,27 @@ function AppInner() {
           isFavorite={favoriteIds.has(selectedLesson.id)}
           initialScrollPercent={historyByLessonId[selectedLesson.id]?.scrollPercent ?? 0}
           access={access}
+          isDark={isDark}
+          ttsRate={ttsRate}
+          onTtsRateChange={handleTtsRateChange}
+          onOpenSettings={() => setSettingsOpen(true)}
           onBack={() => handleNavigate(previousRoute === 'lesson' ? 'home' : previousRoute)}
           onToggleFavorite={() => void handleToggleFavorite(selectedLesson)}
           onSaveProgress={handleSaveProgress}
           onOpenSubscription={() => handleNavigate('subscription')}
+        />
+        <SettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          theme={theme}
+          onThemeChange={setTheme}
+          ttsRate={ttsRate}
+          onTtsRateChange={handleTtsRateChange}
+          profile={profile}
+          accessState={access.state}
+          daysRemaining={access.remainingMs > 0 ? Math.ceil(access.remainingMs / (24 * 60 * 60 * 1000)) : 0}
+          onSaveDisplayName={handleSaveDisplayName}
+          onSignOut={() => void handleSignOut()}
         />
         <OfflineIndicator />
         {toast && (
@@ -603,8 +641,8 @@ function AppInner() {
             role="status"
             className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg text-sm font-medium border shadow-sm whitespace-nowrap ${
               toast.tone === 'error'
-                ? 'bg-red-50 text-red-800 border-red-200'
-                : 'bg-slate-900 text-white border-slate-900'
+                ? 'bg-red-50 dark:bg-red-950 text-red-800 dark:text-red-200 border-red-200 dark:border-red-900'
+                : 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100'
             }`}
           >
             {toast.message}
@@ -615,12 +653,13 @@ function AppInner() {
   }
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-black text-slate-900 dark:text-zinc-100 flex flex-col">
       <Header
         route={route}
         onNavigate={handleNavigate}
         user={profile}
         isAdmin={isAdmin}
+        onOpenSettings={() => setSettingsOpen(true)}
         onSignOut={() => void handleSignOut()}
       />
 
@@ -705,6 +744,20 @@ function AppInner() {
         )}
       </main>
 
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onThemeChange={setTheme}
+        ttsRate={ttsRate}
+        onTtsRateChange={handleTtsRateChange}
+        profile={profile}
+        accessState={access.state}
+        daysRemaining={access.remainingMs > 0 ? Math.ceil(access.remainingMs / (24 * 60 * 60 * 1000)) : 0}
+        onSaveDisplayName={handleSaveDisplayName}
+        onSignOut={() => void handleSignOut()}
+      />
+
       <OfflineIndicator />
 
       {toast && (
@@ -712,8 +765,8 @@ function AppInner() {
           role="status"
           className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-medium border shadow-sm max-w-[calc(100vw-2rem)] text-center ${
             toast.tone === 'error'
-              ? 'bg-red-50 text-red-800 border-red-200'
-              : 'bg-slate-900 text-white border-slate-900'
+              ? 'bg-red-50 dark:bg-red-950 text-red-800 dark:text-red-200 border-red-200 dark:border-red-900'
+              : 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100'
           }`}
         >
           {toast.message}

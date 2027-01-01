@@ -279,6 +279,10 @@ export function QuizView({
 
       setLessonPlainText(plainText);
       const subjectName = subjectById[lesson.subjectId]?.name || 'Cours';
+      const referenceQuestions = (contentRes.content?.aiQuestions || []).map((q) => ({
+        question: q.question,
+        answer: q.answer,
+      }));
 
       let response: Response;
       try {
@@ -294,6 +298,7 @@ export function QuizView({
             count: questionCount,
             difficulty,
             previousQuestions,
+            referenceQuestions,
           }),
         });
       } catch (fetchErr) {
@@ -612,14 +617,14 @@ export function QuizView({
   if (!access.hasAccess) {
     return (
       <div className="max-w-3xl mx-auto px-5 sm:px-8 py-12 pb-24 md:pb-16">
-        <div className="rounded-xl border border-slate-200 bg-white p-8 sm:p-10 text-center">
-          <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center mx-auto mb-4">
+        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-8 sm:p-10 text-center">
+          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 flex items-center justify-center mx-auto mb-4">
             <Lock className="w-6 h-6" />
           </div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-zinc-100">
             Quiz IA réservé aux abonnés
           </h1>
-          <p className="text-sm text-slate-600 mt-2 max-w-md mx-auto">
+          <p className="text-sm text-slate-600 dark:text-zinc-400 mt-2 max-w-md mx-auto">
             Activez votre accès pour vous entraîner avec des questions générées directement à partir de vos leçons et obtenir des corrections personnalisées.
           </p>
           <button
@@ -637,14 +642,14 @@ export function QuizView({
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 sm:py-10 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-16">
       {/* Header */}
-      <div className="pb-5 sm:pb-6 border-b border-slate-200 mb-6 sm:mb-7">
+      <div className="pb-5 sm:pb-6 border-b border-slate-200 dark:border-zinc-800 mb-6 sm:mb-7">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <BrainCircuit className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-600 shrink-0" />
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-zinc-100 tracking-tight flex items-center gap-2">
+              <BrainCircuit className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>Quiz IA</span>
             </h1>
-            <p className="text-sm text-slate-600 mt-1.5 max-w-xl leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-zinc-400 mt-1.5 max-w-xl leading-relaxed">
               Testez vos connaissances avec des questions tirées de vos leçons, des indices à la demande et une correction détaillée.
             </p>
           </div>
@@ -653,7 +658,7 @@ export function QuizView({
               type="button"
               onClick={handleResetToSetup}
               aria-label="Changer de leçon"
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl sm:rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 active:scale-[0.97] transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-xl sm:rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 active:scale-[0.97] transition-all cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">Changer de leçon</span>
@@ -666,17 +671,17 @@ export function QuizView({
       {errorMsg && (
         <div
           role="alert"
-          className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-800 dark:text-red-200"
         >
           <div className="flex items-start gap-2.5 flex-1 min-w-[200px]">
-            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
             <span>{errorMsg}</span>
           </div>
           {phase === 'setup' && selectedLessonId && (
             <button
               type="button"
               onClick={() => void startQuiz(selectedLessonId)}
-              className="text-xs font-semibold text-red-900 underline underline-offset-2 hover:text-red-700 cursor-pointer shrink-0"
+              className="text-xs font-semibold text-red-900 dark:text-red-200 underline underline-offset-2 hover:text-red-700 dark:hover:text-red-100 cursor-pointer shrink-0"
             >
               Réessayer
             </button>
@@ -688,25 +693,25 @@ export function QuizView({
       {phase === 'setup' && (
         <div className="space-y-6">
           {publishedLessons.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-10 text-center">
-              <div className="w-11 h-11 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-950 p-10 text-center">
+              <div className="w-11 h-11 rounded-full bg-slate-100 dark:bg-zinc-900 text-slate-400 dark:text-zinc-500 flex items-center justify-center mx-auto mb-3">
                 <BookOpen className="w-5 h-5" />
               </div>
-              <p className="font-display text-base font-semibold text-slate-900">
+              <p className="font-display text-base font-semibold text-slate-900 dark:text-zinc-100">
                 Aucune leçon disponible pour le moment
               </p>
-              <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
+              <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
                 Dès que des leçons seront publiées, vous pourrez générer des questions de révision à partir de leur contenu.
               </p>
             </div>
           ) : (
-            <div className="rounded-2xl sm:rounded-xl border border-slate-200 bg-white p-5 sm:p-7 space-y-5 sm:space-y-6">
+            <div className="rounded-2xl sm:rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-7 space-y-5 sm:space-y-6">
               {/* Subject & Lesson selectors */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label
                     htmlFor="quiz-subject"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2"
+                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-2"
                   >
                     Matière
                   </label>
@@ -714,7 +719,7 @@ export function QuizView({
                     id="quiz-subject"
                     value={selectedSubjectId}
                     onChange={(e) => setSelectedSubjectId(e.target.value)}
-                    className="w-full h-12 sm:h-11 px-3.5 rounded-xl sm:rounded-lg border border-slate-200 bg-slate-50/60 text-base sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-xl sm:rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50/60 dark:bg-zinc-900 text-base sm:text-sm text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                   >
                     <option value="all">Toutes les matières</option>
                     {subjects.map((subject) => (
@@ -728,7 +733,7 @@ export function QuizView({
                 <div>
                   <label
                     htmlFor="quiz-lesson"
-                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2"
+                    className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-2"
                   >
                     Leçon à réviser
                   </label>
@@ -737,7 +742,7 @@ export function QuizView({
                     value={selectedLessonId}
                     onChange={(e) => setSelectedLessonId(e.target.value)}
                     disabled={filteredLessons.length === 0}
-                    className="w-full h-12 sm:h-11 px-3.5 rounded-xl sm:rounded-lg border border-slate-200 bg-slate-50/60 text-base sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:opacity-60"
+                    className="w-full h-12 sm:h-11 px-3.5 rounded-xl sm:rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50/60 dark:bg-zinc-900 text-base sm:text-sm text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:opacity-60"
                   >
                     {filteredLessons.length === 0 ? (
                       <option value="">Aucune leçon dans cette matière</option>
@@ -757,22 +762,22 @@ export function QuizView({
 
               {/* Saved progress summary for selected lesson */}
               {selectedLessonStats && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50/60 border border-emerald-200/70 px-4 py-2.5 text-xs text-emerald-900">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/35 border border-emerald-200/70 dark:border-emerald-900/60 px-4 py-2.5 text-xs text-emerald-900 dark:text-emerald-200">
                   <span className="inline-flex items-center gap-1.5 font-medium">
-                    <Trophy className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <Trophy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     Meilleur score sur cette leçon :{' '}
                     <strong className="font-bold tabular-nums">{selectedLessonStats.best}%</strong>
                   </span>
-                  <span className="text-emerald-800/80 tabular-nums">
+                  <span className="text-emerald-800/80 dark:text-emerald-300/80 tabular-nums">
                     Dernier essai : {selectedLessonStats.last.percent}% ({selectedLessonStats.last.correct}/{selectedLessonStats.last.total}) · {selectedLessonStats.count} essai{selectedLessonStats.count > 1 ? 's' : ''}
                   </span>
                 </div>
               )}
 
               {/* Options row */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 pt-3 border-t border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5 pt-3 border-t border-slate-100 dark:border-zinc-800">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-2">
                     Type de questions
                   </p>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -789,8 +794,8 @@ export function QuizView({
                         onClick={() => setMode(item.id)}
                         className={`h-11 sm:h-9 rounded-xl sm:rounded-lg text-xs font-semibold border active:scale-[0.98] transition-all cursor-pointer ${
                           mode === item.id
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300'
+                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
                         }`}
                       >
                         {item.label}
@@ -800,7 +805,7 @@ export function QuizView({
                 </div>
 
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-2">
                     Niveau
                   </p>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -817,8 +822,8 @@ export function QuizView({
                         onClick={() => setDifficulty(item.id)}
                         className={`h-11 sm:h-9 rounded-xl sm:rounded-lg text-xs font-semibold border active:scale-[0.98] transition-all cursor-pointer ${
                           difficulty === item.id
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300'
+                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
                         }`}
                       >
                         {item.label}
@@ -828,7 +833,7 @@ export function QuizView({
                 </div>
 
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-2">
                     Nombre
                   </p>
                   <div className="grid grid-cols-3 gap-1.5">
@@ -839,8 +844,8 @@ export function QuizView({
                         onClick={() => setQuestionCount(n)}
                         className={`h-11 sm:h-9 rounded-xl sm:rounded-lg text-xs font-semibold border tabular-nums active:scale-[0.98] transition-all cursor-pointer ${
                           questionCount === n
-                            ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-800 dark:text-emerald-300'
+                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
                         }`}
                       >
                         {n}
@@ -858,7 +863,7 @@ export function QuizView({
                   <button
                     type="button"
                     onClick={() => onOpenLesson(selectedLessonId)}
-                    className="inline-flex items-center justify-center sm:justify-start gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-600 hover:text-emerald-700 transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center sm:justify-start gap-1.5 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-600 dark:text-zinc-400 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors cursor-pointer"
                   >
                     <BookOpen className="w-4 h-4" />
                     Relire cette leçon avant de commencer
@@ -870,7 +875,7 @@ export function QuizView({
                   type="button"
                   onClick={() => void startQuiz()}
                   disabled={!selectedLessonId}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 sm:h-11 px-6 rounded-xl sm:rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:bg-slate-300 text-white text-sm font-semibold transition-all cursor-pointer disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 sm:h-11 px-6 rounded-xl sm:rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:bg-slate-300 dark:disabled:bg-zinc-800 text-white text-sm font-semibold transition-all cursor-pointer disabled:cursor-not-allowed"
                 >
                   <Sparkles className="w-4 h-4" />
                   Générer le quiz
@@ -882,7 +887,7 @@ export function QuizView({
           {/* Quick-pick recent lessons */}
           {recentLessons.length > 0 && (
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-3">
                 Lancer rapidement sur vos dernières leçons
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -897,15 +902,15 @@ export function QuizView({
                         setSelectedLessonId(lesson.id);
                         void startQuiz(lesson.id);
                       }}
-                      className="text-left rounded-xl border border-slate-200 bg-white hover:border-emerald-300 p-4 transition-colors cursor-pointer group"
+                      className="text-left rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 hover:border-emerald-300 dark:hover:border-emerald-700 p-4 transition-colors cursor-pointer group"
                     >
-                      <p className="text-xs text-slate-500 mb-1">
+                      <p className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
                         {subj?.name || 'Cours'}
                       </p>
-                      <p className="font-display text-sm font-semibold text-slate-900 group-hover:text-emerald-700 leading-snug line-clamp-2">
+                      <p className="font-display text-sm font-semibold text-slate-900 dark:text-zinc-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 leading-snug line-clamp-2">
                         {lesson.title}
                       </p>
-                      <p className="text-xs font-medium text-emerald-700 mt-3 inline-flex items-center gap-1">
+                      <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 mt-3 inline-flex items-center gap-1">
                         Poser des questions
                         <ArrowRight className="w-3 h-3" />
                       </p>
@@ -920,14 +925,14 @@ export function QuizView({
 
       {/* Phase 2: Loading */}
       {phase === 'loading' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 sm:p-12 text-center space-y-3">
-          <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mx-auto" />
-          <h2 className="font-display text-lg font-semibold text-slate-900">
+        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-10 sm:p-12 text-center space-y-3">
+          <Loader2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400 animate-spin mx-auto" />
+          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-zinc-100">
             {loadingSlow
               ? 'Rédaction et vérification des questions…'
               : 'Lecture de la leçon et préparation du quiz…'}
           </h2>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
+          <p className="text-sm text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
             {activeLesson?.title || 'Analyse du document en cours.'}
             {loadingSlow && ' Merci de patienter encore quelques instants.'}
           </p>
@@ -935,7 +940,7 @@ export function QuizView({
             <button
               type="button"
               onClick={handleCancelLoading}
-              className="text-xs font-medium text-slate-500 hover:text-slate-800 underline underline-offset-2 cursor-pointer"
+              className="text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 underline underline-offset-2 cursor-pointer"
             >
               Annuler
             </button>
@@ -949,23 +954,27 @@ export function QuizView({
           {/* Progress header */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-4 text-xs">
-              <span className="text-slate-500 truncate">
+              <span className="text-slate-500 dark:text-zinc-400 truncate">
                 {isRetryMistakesRound && (
-                  <strong className="font-semibold text-amber-700 mr-1.5">Rattrapage ·</strong>
+                  <strong className="font-semibold text-amber-700 dark:text-amber-400 mr-1.5">
+                    Rattrapage ·
+                  </strong>
                 )}
                 {subjectById[activeLesson.subjectId]?.name || 'Cours'} ·{' '}
-                <strong className="font-semibold text-slate-700">{activeLesson.title}</strong>
+                <strong className="font-semibold text-slate-700 dark:text-zinc-200">
+                  {activeLesson.title}
+                </strong>
               </span>
-              <span className="font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+              <span className="font-semibold text-slate-900 dark:text-zinc-100 tabular-nums whitespace-nowrap">
                 Question {currentIndex + 1} / {questions.length}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
               <span className="inline-flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-emerald-600" />
+                <Sparkles className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                 Quiz IA personnalisé à partir de la leçon
               </span>
-              <span className="hidden sm:inline text-slate-400">
+              <span className="hidden sm:inline text-slate-400 dark:text-zinc-500">
                 {currentAnswer
                   ? 'Entrée : suivante'
                   : currentQuestion.type === 'mcq'
@@ -973,7 +982,7 @@ export function QuizView({
                     : 'Ctrl+Entrée : valider'}
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
               <div
                 className="h-full bg-emerald-600 transition-all duration-300"
                 style={{
@@ -984,10 +993,10 @@ export function QuizView({
           </div>
 
           {/* Question card */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-8 space-y-6">
+          <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-8 space-y-6">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                   <HelpCircle className="w-3.5 h-3.5" />
                   {currentQuestion.type === 'mcq'
                     ? 'Question à choix multiples'
@@ -997,7 +1006,7 @@ export function QuizView({
                   <button
                     type="button"
                     onClick={() => setShowHint((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 hover:text-amber-800 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 cursor-pointer"
                   >
                     <Lightbulb className="w-3.5 h-3.5" />
                     {showHint ? 'Masquer l’indice' : 'Voir un indice'}
@@ -1005,13 +1014,13 @@ export function QuizView({
                 )}
               </div>
 
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-zinc-100 leading-snug">
                 {currentQuestion.question}
               </h2>
 
               {showHint && currentQuestion.hint && !currentAnswer && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900">
-                  <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/35 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+                  <Lightbulb className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                   <span>{currentQuestion.hint}</span>
                 </div>
               )}
@@ -1026,14 +1035,17 @@ export function QuizView({
                   const isRightChoice = idx === currentQuestion.correctIndex;
 
                   let styleClass =
-                    'border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/30 text-slate-800';
+                    'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-emerald-400 dark:hover:border-emerald-600 hover:bg-emerald-50/30 dark:hover:bg-emerald-950/25 text-slate-800 dark:text-zinc-200';
                   if (answered) {
                     if (isRightChoice) {
-                      styleClass = 'border-emerald-500 bg-emerald-50 text-emerald-950';
+                      styleClass =
+                        'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-950 dark:text-emerald-100';
                     } else if (isSelected && !isRightChoice) {
-                      styleClass = 'border-red-400 bg-red-50 text-red-950';
+                      styleClass =
+                        'border-red-400 dark:border-red-700 bg-red-50 dark:bg-red-950/40 text-red-950 dark:text-red-100';
                     } else {
-                      styleClass = 'border-slate-200 bg-slate-50/50 text-slate-500';
+                      styleClass =
+                        'border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950 text-slate-500 dark:text-zinc-500';
                     }
                   }
 
@@ -1053,7 +1065,7 @@ export function QuizView({
                             ? 'bg-emerald-600 border-emerald-600 text-white'
                             : answered && isSelected && !isRightChoice
                               ? 'bg-red-600 border-red-600 text-white'
-                              : 'bg-slate-50 border-slate-200 text-slate-700'
+                              : 'bg-slate-50 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200'
                         }`}
                       >
                         {OPTION_LETTERS[idx] || idx + 1}
@@ -1062,10 +1074,10 @@ export function QuizView({
                         {option}
                       </span>
                       {answered && isRightChoice && (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-1" />
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-1" />
                       )}
                       {answered && isSelected && !isRightChoice && (
-                        <XCircle className="w-5 h-5 text-red-600 shrink-0 mt-1" />
+                        <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-1" />
                       )}
                     </button>
                   );
@@ -1082,14 +1094,14 @@ export function QuizView({
                   rows={4}
                   placeholder="Rédigez votre réponse à partir de ce que vous avez retenu de la leçon…"
                   disabled={evaluating}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:opacity-60"
+                  className="w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50/50 dark:bg-zinc-900 px-4 py-3 text-base sm:text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 disabled:opacity-60"
                 />
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={() => void handleSubmitOpen()}
                     disabled={evaluating || openDraft.trim().length === 0}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:bg-slate-300 text-white text-sm font-semibold transition-all cursor-pointer disabled:cursor-not-allowed"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:bg-slate-300 dark:disabled:bg-zinc-800 text-white text-sm font-semibold transition-all cursor-pointer disabled:cursor-not-allowed"
                   >
                     {evaluating ? (
                       <>
@@ -1109,11 +1121,13 @@ export function QuizView({
 
             {/* Open-ended user answer preview after submit */}
             {currentQuestion.type === 'open' && currentAnswer?.userText && (
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+              <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900 px-4 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mb-1">
                   Votre réponse
                 </p>
-                <p className="text-sm text-slate-800 whitespace-pre-wrap">{currentAnswer.userText}</p>
+                <p className="text-sm text-slate-800 dark:text-zinc-200 whitespace-pre-wrap">
+                  {currentAnswer.userText}
+                </p>
               </div>
             )}
 
@@ -1122,28 +1136,28 @@ export function QuizView({
               <div
                 className={`rounded-xl border p-5 space-y-3 ${
                   currentAnswer.status === 'correct'
-                    ? 'border-emerald-200 bg-emerald-50/60'
+                    ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/35'
                     : currentAnswer.status === 'partial'
-                      ? 'border-amber-200 bg-amber-50/60'
-                      : 'border-red-200 bg-red-50/50'
+                      ? 'border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/35'
+                      : 'border-red-200 dark:border-red-900/60 bg-red-50/50 dark:bg-red-950/35'
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     {currentAnswer.status === 'correct' ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                      <CheckCircle2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     ) : currentAnswer.status === 'partial' ? (
-                      <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
+                      <AlertCircle className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
                     ) : (
-                      <XCircle className="w-5 h-5 text-red-700 shrink-0" />
+                      <XCircle className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0" />
                     )}
                     <p
                       className={`font-display text-base font-bold ${
                         currentAnswer.status === 'correct'
-                          ? 'text-emerald-900'
+                          ? 'text-emerald-900 dark:text-emerald-200'
                           : currentAnswer.status === 'partial'
-                            ? 'text-amber-900'
-                            : 'text-red-900'
+                            ? 'text-amber-900 dark:text-amber-200'
+                            : 'text-red-900 dark:text-red-200'
                       }`}
                     >
                       {currentAnswer.status === 'correct'
@@ -1154,18 +1168,20 @@ export function QuizView({
                     </p>
                   </div>
                   {currentQuestion.type === 'open' && (
-                    <span className="text-sm font-bold tabular-nums text-slate-800">
+                    <span className="text-sm font-bold tabular-nums text-slate-800 dark:text-zinc-100">
                       {currentAnswer.score} / 100
                     </span>
                   )}
                 </div>
 
-                <p className="text-sm text-slate-800 leading-relaxed">{currentAnswer.feedback}</p>
+                <p className="text-sm text-slate-800 dark:text-zinc-200 leading-relaxed">
+                  {currentAnswer.feedback}
+                </p>
 
                 {currentAnswer.strengths.length > 0 && (
-                  <div className="text-xs sm:text-sm text-emerald-900 space-y-1">
+                  <div className="text-xs sm:text-sm text-emerald-900 dark:text-emerald-200 space-y-1">
                     <p className="font-semibold">Points réussis :</p>
-                    <ul className="list-disc pl-5 space-y-0.5 text-emerald-800">
+                    <ul className="list-disc pl-5 space-y-0.5 text-emerald-800 dark:text-emerald-300">
                       {currentAnswer.strengths.map((point, idx) => (
                         <li key={idx}>{point}</li>
                       ))}
@@ -1174,11 +1190,11 @@ export function QuizView({
                 )}
 
                 {currentAnswer.missingPoints.length > 0 && currentAnswer.score < 100 && (
-                  <div className="text-xs sm:text-sm text-slate-900 space-y-1">
+                  <div className="text-xs sm:text-sm text-slate-900 dark:text-zinc-100 space-y-1">
                     <p className="font-semibold">
                       {currentAnswer.isCorrect ? 'Pour aller plus loin :' : 'À compléter :'}
                     </p>
-                    <ul className="list-disc pl-5 space-y-0.5 text-slate-700">
+                    <ul className="list-disc pl-5 space-y-0.5 text-slate-700 dark:text-zinc-300">
                       {currentAnswer.missingPoints.map((point, idx) => (
                         <li key={idx}>{point}</li>
                       ))}
@@ -1187,21 +1203,21 @@ export function QuizView({
                 )}
 
                 {!currentAnswer.isCorrect && currentAnswer.correction && (
-                  <p className="text-sm text-slate-900">
+                  <p className="text-sm text-slate-900 dark:text-zinc-100">
                     <span className="font-semibold">Réponse attendue :</span>{' '}
                     {currentAnswer.correction}
                   </p>
                 )}
 
                 {currentQuestion.explanation && (
-                  <p className="text-sm text-slate-700 leading-relaxed">
+                  <p className="text-sm text-slate-700 dark:text-zinc-300 leading-relaxed">
                     {currentQuestion.explanation}
                   </p>
                 )}
 
                 {currentQuestion.sourceExcerpt && (
-                  <div className="flex items-start gap-2 pt-2 border-t border-black/10 text-xs text-slate-600 italic">
-                    <Quote className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400" />
+                  <div className="flex items-start gap-2 pt-2 border-t border-black/10 dark:border-white/10 text-xs text-slate-600 dark:text-zinc-400 italic">
+                    <Quote className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400 dark:text-zinc-500" />
                     <span>Extrait de la leçon : « {currentQuestion.sourceExcerpt} »</span>
                   </div>
                 )}
@@ -1210,7 +1226,7 @@ export function QuizView({
                   <button
                     type="button"
                     onClick={handleNext}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-sm font-semibold transition-all cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-semibold transition-all cursor-pointer"
                   >
                     {currentIndex + 1 < questions.length ? (
                       <>
@@ -1234,15 +1250,15 @@ export function QuizView({
       {/* Phase 4: Summary */}
       {phase === 'summary' && activeLesson && (
         <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200 bg-white p-7 sm:p-9 text-center">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-7 sm:p-9 text-center">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
               {isRetryMistakesRound ? 'Rattrapage · ' : ''}
               {subjectById[activeLesson.subjectId]?.name || 'Cours'} · {activeLesson.title}
             </p>
-            <p className="font-display text-5xl font-bold text-slate-900 tabular-nums mt-3">
+            <p className="font-display text-5xl font-bold text-slate-900 dark:text-zinc-100 tabular-nums mt-3">
               {summaryStats.percent}%
             </p>
-            <p className="text-sm text-slate-600 mt-2">
+            <p className="text-sm text-slate-600 dark:text-zinc-400 mt-2">
               {summaryStats.correct} bonne{summaryStats.correct > 1 ? 's' : ''} réponse
               {summaryStats.correct > 1 ? 's' : ''} sur {summaryStats.total} question
               {summaryStats.total > 1 ? 's' : ''}.{' '}
@@ -1275,7 +1291,7 @@ export function QuizView({
               <button
                 type="button"
                 onClick={() => onOpenLesson(activeLesson.id)}
-                className="inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg border border-slate-200 text-slate-800 hover:bg-slate-50 active:scale-[0.99] text-sm font-semibold transition-all cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-12 sm:h-10 px-5 rounded-xl sm:rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900 active:scale-[0.99] text-sm font-semibold transition-all cursor-pointer"
               >
                 <BookOpen className="w-4 h-4" />
                 Ouvrir la leçon
@@ -1283,14 +1299,14 @@ export function QuizView({
               <button
                 type="button"
                 onClick={handleResetToSetup}
-                className="inline-flex items-center justify-center gap-2 h-11 sm:h-10 px-4 rounded-xl sm:rounded-lg text-slate-600 hover:text-slate-900 text-sm font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-11 sm:h-10 px-4 rounded-xl sm:rounded-lg text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 text-sm font-medium transition-colors cursor-pointer"
               >
                 Choisir une autre leçon
               </button>
             </div>
           </div>
 
-          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="divide-y divide-slate-200 dark:divide-zinc-800 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
             {questions.map((q, idx) => {
               const a = answers[q.id];
               const status: AnswerStatus = a?.status || 'incorrect';
@@ -1299,40 +1315,44 @@ export function QuizView({
                 <div key={q.id} className="p-5 space-y-2">
                   <div className="flex items-start gap-3">
                     {ok ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     ) : status === 'partial' ? (
-                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     ) : (
-                      <XCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                      <XCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                     )}
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold text-slate-500 mb-0.5">
+                      <p className="text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-0.5">
                         Question {idx + 1} · {q.type === 'mcq' ? 'QCM' : 'Réponse libre'}
                         {q.type === 'open' && a ? ` · ${a.score}/100` : ''}
                       </p>
-                      <h3 className="font-display text-base font-semibold text-slate-900">
+                      <h3 className="font-display text-base font-semibold text-slate-900 dark:text-zinc-100">
                         {q.question}
                       </h3>
                       {a?.userText && (
-                        <p className="text-sm text-slate-600 mt-1">
-                          <span className="font-medium text-slate-800">Votre réponse :</span>{' '}
+                        <p className="text-sm text-slate-600 dark:text-zinc-400 mt-1">
+                          <span className="font-medium text-slate-800 dark:text-zinc-200">
+                            Votre réponse :
+                          </span>{' '}
                           {a.userText}
                         </p>
                       )}
                       {q.type === 'mcq' && a?.selectedIndex !== undefined && (
-                        <p className="text-sm text-slate-600 mt-1">
-                          <span className="font-medium text-slate-800">Votre choix :</span>{' '}
+                        <p className="text-sm text-slate-600 dark:text-zinc-400 mt-1">
+                          <span className="font-medium text-slate-800 dark:text-zinc-200">
+                            Votre choix :
+                          </span>{' '}
                           {q.options[a.selectedIndex]}
                         </p>
                       )}
                       {!ok && (
-                        <p className="text-sm text-emerald-800 mt-1">
+                        <p className="text-sm text-emerald-800 dark:text-emerald-400 mt-1">
                           <span className="font-semibold">Réponse attendue :</span>{' '}
                           {a?.correction || q.expectedAnswer}
                         </p>
                       )}
                       {q.explanation && (
-                        <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
                           {q.explanation}
                         </p>
                       )}

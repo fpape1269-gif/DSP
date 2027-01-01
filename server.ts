@@ -300,6 +300,17 @@ app.post('/api/quiz/generate', async (req: Request, res: Response) => {
     const rawCount = Number(body.count);
     const count = Number.isFinite(rawCount) ? Math.min(10, Math.max(3, Math.round(rawCount))) : 5;
     const previousQuestions = clampStringList(body.previousQuestions, MAX_PREVIOUS_QUESTIONS, 220);
+    const rawRefs = Array.isArray(body.referenceQuestions) ? body.referenceQuestions.slice(0, 30) : [];
+    const referenceQuestions = rawRefs
+      .map((item) => {
+        if (!item || typeof item !== 'object') return null;
+        const obj = item as Record<string, unknown>;
+        const q = clampText(obj.question, 500);
+        const a = clampText(obj.answer, 600);
+        if (!q) return null;
+        return { question: q, answer: a };
+      })
+      .filter((item): item is { question: string; answer: string } => item !== null);
 
     if (!lessonTitle || lessonContent.length < 40) {
       res.status(400).json({
@@ -334,12 +345,27 @@ app.post('/api/quiz/generate', async (req: Request, res: Response) => {
           ].join('\n')
         : '';
 
+    const referenceSection =
+      referenceQuestions.length > 0
+        ? [
+            '',
+            '--- QUESTIONS DE RÉFÉRENCE DU PROFESSEUR (PRIORITAIRES : ADAPTE-LES, UTILISE-LES OU INSPIRE-TOI EN EN RESTANT FIDÈLE À LA LEÇON) ---',
+            ...referenceQuestions.map((r, i) =>
+              r.answer
+                ? `${i + 1}. Question : ${r.question}\n   Réponse attendue : ${r.answer}`
+                : `${i + 1}. Question : ${r.question}`,
+            ),
+            '--- FIN DES QUESTIONS DE RÉFÉRENCE ---',
+          ].join('\n')
+        : '';
+
     const prompt = [
       `Matière : ${subjectName}`,
       `Titre de la leçon : ${lessonTitle}`,
       `Consigne de format : ${modeInstruction}`,
       `Consigne de difficulté : ${difficultyInstruction}`,
       `Nombre exact de questions à produire : ${count}`,
+      referenceSection,
       avoidSection,
       '',
       '--- CONTENU DE LA LEÇON ---',

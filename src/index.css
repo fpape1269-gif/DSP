@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -15,6 +16,12 @@
     -moz-osx-font-smoothing: grayscale;
     -webkit-text-size-adjust: 100%;
     overflow-x: clip;
+  }
+
+  html.dark {
+    background-color: #000000;
+    color: #f4f4f5;
+    color-scheme: dark;
   }
 
   body {
@@ -230,6 +237,68 @@
   content: attr(data-placeholder);
   color: #94a39c;
   pointer-events: none;
+}
+
+/* True black / dark theme for lessons & rich text editor */
+.dark .doc-content {
+  color: #e4e4e7;
+}
+
+.dark .doc-content h1,
+.dark .doc-content h2 {
+  color: #fafafa;
+}
+
+.dark .doc-content h2 {
+  border-bottom-color: #27272a;
+}
+
+.dark .doc-content h3 {
+  color: #f4f4f5;
+}
+
+.dark .doc-content blockquote {
+  background-color: #071912;
+  border-color: #144332;
+  color: #d1fae5;
+}
+
+.dark .doc-content code {
+  background-color: #0a1f17;
+  color: #6ee7b7;
+}
+
+.dark .doc-content pre {
+  background-color: #111113;
+  border-color: #27272a;
+  color: #e4e4e7;
+}
+
+.dark .doc-content hr {
+  border-top-color: #27272a;
+}
+
+.dark .doc-content a {
+  color: #34d399;
+}
+
+.dark .doc-content mark {
+  background-color: #713f12;
+  color: #fef9c3;
+}
+
+.dark .doc-content th,
+.dark .doc-content td {
+  border-color: #3f3f46;
+}
+
+.dark .doc-content th {
+  background-color: #18181b;
+  color: #fafafa;
+}
+
+.dark .doc-content[data-empty="true"]::before {
+  color: #71717a;
 }
 
 @media print {

@@ -159,7 +159,7 @@ service cloud.firestore {
 
     function isValidLessonContent(data, lessonId) {
       return data.keys().hasAll(['lessonId', 'body', 'images', 'pdfs', 'updatedAt']) &&
-             data.keys().hasOnly(['lessonId', 'body', 'images', 'pdfs', 'updatedAt']) &&
+             data.keys().hasOnly(['lessonId', 'body', 'images', 'pdfs', 'aiQuestions', 'updatedAt']) &&
              data.lessonId is string && data.lessonId == lessonId && isValidId(data.lessonId) &&
              data.body is string && data.body.size() <= 100000 &&
              data.images is list && data.images.size() <= 20 &&
@@ -179,6 +179,17 @@ service cloud.firestore {
                isValidId(data.pdfs[0].id) &&
                data.pdfs[0].url is string && isValidUrl(data.pdfs[0].url) &&
                data.pdfs[0].title is string && data.pdfs[0].title.size() <= 200
+             )) &&
+             (!('aiQuestions' in data) || (
+               data.aiQuestions is list && data.aiQuestions.size() <= 30 &&
+               (data.aiQuestions.size() == 0 || (
+                 data.aiQuestions[0] is map &&
+                 data.aiQuestions[0].keys().hasAll(['id', 'question', 'answer']) &&
+                 data.aiQuestions[0].keys().hasOnly(['id', 'question', 'answer']) &&
+                 isValidId(data.aiQuestions[0].id) &&
+                 data.aiQuestions[0].question is string && data.aiQuestions[0].question.size() >= 1 && data.aiQuestions[0].question.size() <= 500 &&
+                 data.aiQuestions[0].answer is string && data.aiQuestions[0].answer.size() <= 600
+               ))
              )) &&
              data.updatedAt is timestamp;
     }
@@ -429,7 +440,7 @@ service cloud.firestore {
                          incoming().lessonId == existing().lessonId &&
                          incoming().updatedAt == request.time &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'body', 'images', 'pdfs', 'updatedAt'
+                           'body', 'images', 'pdfs', 'aiQuestions', 'updatedAt'
                          ]);
         allow delete: if isAdmin() && isValidId(lessonId) && isValidId(contentId);
       }

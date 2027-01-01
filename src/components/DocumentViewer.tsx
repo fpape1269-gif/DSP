@@ -4,9 +4,36 @@ import { contentToDocumentHtml } from '../lib/documentHtml';
 interface DocumentViewerProps {
   content: string;
   fontScale?: 'small' | 'normal' | 'large' | 'xlarge';
+  isDark?: boolean;
 }
 
-function parseStyleString(raw: string): CSSProperties {
+function isNearBlackColor(raw: string): boolean {
+  const c = raw.trim().toLowerCase().replace(/\s+/g, '');
+  if (
+    c === 'black' ||
+    c === '#000' ||
+    c === '#000000' ||
+    c === '#111815' ||
+    c === '#0f1714' ||
+    c === '#1e2925' ||
+    c === '#17231e' ||
+    c === '#111827' ||
+    c === '#0f172a' ||
+    c === '#1f2937'
+  ) {
+    return true;
+  }
+  const rgbMatch = c.match(/^rgba?\((\d+),(\d+),(\d+)/);
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1]);
+    const g = Number(rgbMatch[2]);
+    const b = Number(rgbMatch[3]);
+    return r < 55 && g < 55 && b < 55;
+  }
+  return false;
+}
+
+function parseStyleString(raw: string, isDark: boolean): CSSProperties {
   const style: CSSProperties = {};
   for (const decl of raw.split(';')) {
     const idx = decl.indexOf(':');
@@ -17,15 +44,19 @@ function parseStyleString(raw: string): CSSProperties {
     if (prop === 'text-align') {
       style.textAlign = val as CSSProperties['textAlign'];
     } else if (prop === 'color') {
-      style.color = val;
+      if (!(isDark && isNearBlackColor(val))) {
+        style.color = val;
+      }
     } else if (prop === 'background-color') {
-      style.backgroundColor = val;
+      if (!(isDark && (val.toLowerCase() === '#ffffff' || val.toLowerCase() === '#fff' || val.toLowerCase() === 'white'))) {
+        style.backgroundColor = val;
+      }
     }
   }
   return style;
 }
 
-function domNodeToReact(node: Node, key: string): ReactNode {
+function domNodeToReact(node: Node, key: string, isDark: boolean): ReactNode {
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent;
   }
@@ -43,7 +74,7 @@ function domNodeToReact(node: Node, key: string): ReactNode {
   const props: Record<string, unknown> = { key };
   const styleAttr = el.getAttribute('style');
   if (styleAttr) {
-    const styleObj = parseStyleString(styleAttr);
+    const styleObj = parseStyleString(styleAttr, isDark);
     if (Object.keys(styleObj).length > 0) {
       props.style = styleObj;
     }
@@ -66,7 +97,7 @@ function domNodeToReact(node: Node, key: string): ReactNode {
   }
 
   const children = Array.from(el.childNodes).map((child, i) =>
-    domNodeToReact(child, `${key}-${i}`),
+    domNodeToReact(child, `${key}-${i}`, isDark),
   );
 
   // Wrap tables for clean mobile horizontal scroll
@@ -81,7 +112,11 @@ function domNodeToReact(node: Node, key: string): ReactNode {
   return createElement(tag, props, children.length > 0 ? children : undefined);
 }
 
-export function DocumentViewer({ content, fontScale = 'normal' }: DocumentViewerProps) {
+export function DocumentViewer({
+  content,
+  fontScale = 'normal',
+  isDark = false,
+}: DocumentViewerProps) {
   const sizeClass =
     fontScale === 'small'
       ? 'text-[14px]'
@@ -98,8 +133,8 @@ export function DocumentViewer({ content, fontScale = 'normal' }: DocumentViewer
     const doc = parser.parseFromString(`<div>${safeHtml}</div>`, 'text/html');
     const root = doc.body.firstElementChild;
     if (!root) return null;
-    return Array.from(root.childNodes).map((node, i) => domNodeToReact(node, `d-${i}`));
-  }, [content]);
+    return Array.from(root.childNodes).map((node, i) => domNodeToReact(node, `d-${i}`, isDark));
+  }, [content, isDark]);
 
   if (!tree) return null;
 

@@ -43,15 +43,17 @@ export class ErrorBoundary extends Component<Props, State> {
   public render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-white flex items-center justify-center p-6">
-          <div className="max-w-md w-full border border-slate-200 rounded-xl p-8 text-center">
-            <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4">
+        <div className="min-h-screen bg-white dark:bg-black flex items-center justify-center p-6">
+          <div className="max-w-md w-full border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-xl p-8 text-center">
+            <div className="w-12 h-12 rounded-full bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto mb-4">
               <AlertCircle className="w-6 h-6" />
             </div>
-            <h1 className="font-display text-xl font-semibold text-slate-900 mb-2">
+            <h1 className="font-display text-xl font-semibold text-slate-900 dark:text-zinc-100 mb-2">
               Oups, une interruption est survenue
             </h1>
-            <p className="text-sm text-slate-600 mb-6 leading-relaxed">{this.state.message}</p>
+            <p className="text-sm text-slate-600 dark:text-zinc-400 mb-6 leading-relaxed">
+              {this.state.message}
+            </p>
             <button
               type="button"
               onClick={this.handleReload}

@@ -252,6 +252,10 @@
           "type": "array",
           "description": "Up to 10 PDF attachment objects with title and https url."
         },
+        "aiQuestions": {
+          "type": "array",
+          "description": "Optional list of up to 30 teacher-authored reference Q&A objects { id, question, answer } used to guide Quiz IA generation."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"

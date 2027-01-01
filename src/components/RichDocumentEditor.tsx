@@ -168,12 +168,12 @@ export function RichDocumentEditor({
   }, [value]);
 
   const btnCls =
-    'p-1.5 rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0';
+    'p-1.5 rounded-md text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 hover:text-slate-900 dark:hover:text-zinc-50 transition-colors cursor-pointer shrink-0';
 
   return (
-    <div className="rounded-xl border border-slate-200 overflow-hidden bg-[#EEF2F0]">
+    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 overflow-hidden bg-[#EEF2F0] dark:bg-black">
       {/* ONLYOFFICE-Style Top Formatting Ribbon */}
-      <div className="bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center gap-1">
+      <div className="bg-white dark:bg-[#111113] border-b border-slate-200 dark:border-zinc-800 px-3 py-2 flex flex-wrap items-center gap-1">
         {/* Undo / Redo */}
         <button type="button" title="Annuler" onClick={() => exec('undo')} className={btnCls}>
           <Undo2 className="w-4 h-4" />
@@ -182,14 +182,14 @@ export function RichDocumentEditor({
           <Redo2 className="w-4 h-4" />
         </button>
 
-        <span className="h-5 w-px bg-slate-200 mx-1" aria-hidden="true" />
+        <span className="h-5 w-px bg-slate-200 dark:bg-zinc-700 mx-1" aria-hidden="true" />
 
         {/* Paragraph Style Selector */}
         <select
           aria-label="Style de texte"
           value={blockType}
           onChange={(e) => handleBlockChange(e.target.value as 'P' | 'H1' | 'H2' | 'H3')}
-          className="h-8 px-2.5 rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
+          className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-xs font-medium text-slate-800 dark:text-zinc-100 focus:outline-none focus:border-emerald-500 cursor-pointer"
         >
           <option value="P">Normal</option>
           <option value="H1">Titre 1</option>
@@ -197,7 +197,7 @@ export function RichDocumentEditor({
           <option value="H3">Titre 3</option>
         </select>
 
-        <span className="h-5 w-px bg-slate-200 mx-1" aria-hidden="true" />
+        <span className="h-5 w-px bg-slate-200 dark:bg-zinc-700 mx-1" aria-hidden="true" />
 
         {/* Inline Emphasis */}
         <button type="button" title="Gras (Ctrl+B)" onClick={() => exec('bold')} className={btnCls}>
@@ -227,7 +227,7 @@ export function RichDocumentEditor({
             A
           </button>
           {showTextColors && (
-            <div className="absolute left-0 top-full mt-1.5 z-20 rounded-lg bg-white border border-slate-200 shadow-md p-2 flex items-center gap-1.5">
+            <div className="absolute left-0 top-full mt-1.5 z-20 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 shadow-md p-2 flex items-center gap-1.5">
               {TEXT_COLORS.map((c) => (
                 <button
                   key={c.value}
@@ -259,7 +259,7 @@ export function RichDocumentEditor({
             <Highlighter className="w-4 h-4" />
           </button>
           {showHighlights && (
-            <div className="absolute left-0 top-full mt-1.5 z-20 rounded-lg bg-white border border-slate-200 shadow-md p-2 flex items-center gap-1.5">
+            <div className="absolute left-0 top-full mt-1.5 z-20 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 shadow-md p-2 flex items-center gap-1.5">
               {HIGHLIGHT_COLORS.map((c) => (
                 <button
                   key={c.value}
@@ -342,13 +342,13 @@ export function RichDocumentEditor({
 
       {/* Inline Link Input Bar (no window.prompt) */}
       {showLinkBar && (
-        <div className="bg-slate-50 border-b border-slate-200 px-3 py-2 flex flex-wrap items-center gap-2">
+        <div className="bg-slate-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 px-3 py-2 flex flex-wrap items-center gap-2">
           <input
             type="url"
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="https://… (sélectionnez d'abord du texte)"
-            className="flex-1 min-w-[200px] h-8 px-2.5 rounded-md border border-slate-300 bg-white text-xs focus:outline-none focus:border-emerald-500"
+            className="flex-1 min-w-[200px] h-8 px-2.5 rounded-md border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 text-xs focus:outline-none focus:border-emerald-500"
           />
           <button
             type="button"
@@ -363,7 +363,7 @@ export function RichDocumentEditor({
               setShowLinkBar(false);
               setLinkUrl('');
             }}
-            className="px-2.5 h-8 rounded-md text-xs text-slate-600 hover:bg-slate-200 cursor-pointer"
+            className="px-2.5 h-8 rounded-md text-xs text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-800 cursor-pointer"
           >
             Annuler
           </button>
@@ -372,7 +372,7 @@ export function RichDocumentEditor({
 
       {/* A4 Paper Sheet on Soft Desk */}
       <div className="p-4 sm:p-8 max-h-[72vh] overflow-y-auto">
-        <div className="max-w-[790px] mx-auto bg-white border border-slate-200/90 shadow-xs rounded-sm px-6 sm:px-14 py-9 sm:py-12 min-h-[460px]">
+        <div className="max-w-[790px] mx-auto bg-white dark:bg-[#0d0d0f] border border-slate-200/90 dark:border-zinc-800 shadow-xs rounded-sm px-6 sm:px-14 py-9 sm:py-12 min-h-[460px]">
           <div
             ref={editorRef}
             contentEditable
@@ -387,7 +387,7 @@ export function RichDocumentEditor({
       </div>
 
       {/* Subtle Document Footer Bar */}
-      <div className="bg-white border-t border-slate-200 px-4 py-1.5 flex items-center justify-between text-[11px] text-slate-500">
+      <div className="bg-white dark:bg-[#111113] border-t border-slate-200 dark:border-zinc-800 px-4 py-1.5 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
         <span>Format document · Mise en page A4</span>
         <span className="font-mono tabular-nums">
           {stats.words} {stats.words > 1 ? 'mots' : 'mot'} · {stats.chars} caractères

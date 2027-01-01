@@ -134,11 +134,11 @@ export function AuthScreen({
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-black flex flex-col">
       {/* Minimal Top Brand Bar */}
-      <header className="border-b border-slate-200/80">
+      <header className="border-b border-slate-200/80 dark:border-zinc-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
-          <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+          <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100 whitespace-nowrap shrink-0">
             DSP DASP
           </span>
           <a
@@ -155,13 +155,13 @@ export function AuthScreen({
           <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* Left Copy & Visual Column */}
             <div className="lg:col-span-6 flex flex-col justify-center">
-              <p className="text-sm font-medium text-emerald-700 mb-3">
+              <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400 mb-3">
                 Carnet de cours numérique
               </p>
-              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.12] text-balance mb-4 sm:mb-5">
+              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-zinc-100 leading-[1.12] text-balance mb-4 sm:mb-5">
                 Toutes vos leçons organisées, claires et prêtes à réviser.
               </h1>
-              <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl mb-6">
+              <p className="text-base sm:text-lg text-slate-600 dark:text-zinc-400 leading-relaxed max-w-xl mb-6">
                 Créez votre compte gratuitement avec Google ou votre adresse e-mail. Textes, images
                 et documents PDF accessibles sur téléphone, tablette et ordinateur.
               </p>
@@ -170,23 +170,23 @@ export function AuthScreen({
                 <PWAInstallButton variant="inline" />
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-500 border-t border-slate-200 pt-5 mb-6 lg:mb-8">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-500 dark:text-zinc-400 border-t border-slate-200 dark:border-zinc-800 pt-5 mb-6 lg:mb-8">
                 <span className="inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                  <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   1 jour d'essai gratuit
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="font-mono tabular-nums">{SUBSCRIPTION_PRICE_FCFA} FCFA</span> / 30
                   jours via Wave
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   Wave : <span className="font-mono tabular-nums">{WAVE_PHONE_DISPLAY}</span>
                 </span>
               </div>
 
-              <div className="hidden lg:block rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 aspect-[16/9] relative">
+              <div className="hidden lg:block rounded-2xl overflow-hidden border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 aspect-[16/9] relative">
                 <img
                   src={studyDeskImg}
                   alt="Bureau d'étude lumineux avec cahier ouvert et stylo vert émeraude"
@@ -198,17 +198,17 @@ export function AuthScreen({
 
             {/* Right Auth Card (Google + Email/Password) */}
             <div className="lg:col-span-6 w-full" id="auth-card">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8 shadow-sm max-w-md mx-auto lg:ml-auto lg:mr-0">
+              <div className="rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-8 shadow-sm max-w-md mx-auto lg:ml-auto lg:mr-0">
                 {/* Mode Toggle */}
                 {mode !== 'reset' ? (
-                  <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 mb-6">
+                  <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-zinc-900 mb-6">
                     <button
                       type="button"
                       onClick={() => switchMode('login')}
                       className={`py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
                         mode === 'login'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-500 hover:text-slate-800'
+                          ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
                       }`}
                     >
                       Connexion
@@ -218,8 +218,8 @@ export function AuthScreen({
                       onClick={() => switchMode('signup')}
                       className={`py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
                         mode === 'signup'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-500 hover:text-slate-800'
+                          ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
                       }`}
                     >
                       Créer un compte
@@ -227,10 +227,10 @@ export function AuthScreen({
                   </div>
                 ) : (
                   <div className="mb-6">
-                    <h2 className="font-display text-xl font-bold text-slate-900">
+                    <h2 className="font-display text-xl font-bold text-slate-900 dark:text-zinc-100">
                       Mot de passe oublié
                     </h2>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
                       Entrez votre adresse e-mail pour recevoir un lien de réinitialisation.
                     </p>
                   </div>
@@ -240,7 +240,7 @@ export function AuthScreen({
                 {(localError || error?.message) && (
                   <div
                     role="alert"
-                    className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 space-y-2.5"
+                    className="mb-5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-800 dark:text-red-200 space-y-2.5"
                   >
                     <p className="leading-relaxed">{localError || error?.message}</p>
                     {!localError && (error?.suggestRedirect || error?.suggestExternalBrowser) && (
@@ -250,7 +250,7 @@ export function AuthScreen({
                             type="button"
                             onClick={() => void handleRedirectLogin()}
                             disabled={loading}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-900 hover:bg-red-100/60 disabled:opacity-60 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-800 text-xs font-semibold text-red-900 dark:text-red-200 hover:bg-red-100/60 dark:hover:bg-red-950 disabled:opacity-60 transition-colors cursor-pointer"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
                             Connexion directe
@@ -261,7 +261,7 @@ export function AuthScreen({
                             href={currentUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-900 hover:bg-red-100/60 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-800 text-xs font-semibold text-red-900 dark:text-red-200 hover:bg-red-100/60 dark:hover:bg-red-950 transition-colors"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                             Ouvrir dans un nouvel onglet
@@ -270,7 +270,9 @@ export function AuthScreen({
                       </div>
                     )}
                     {!localError && error?.code && (
-                      <p className="text-[11px] font-mono text-red-600/80">Code : {error.code}</p>
+                      <p className="text-[11px] font-mono text-red-600/80 dark:text-red-400/80">
+                        Code : {error.code}
+                      </p>
                     )}
                   </div>
                 )}
@@ -279,7 +281,7 @@ export function AuthScreen({
                 {resetSent && (
                   <div
                     role="status"
-                    className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 leading-relaxed"
+                    className="mb-5 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200 leading-relaxed"
                   >
                     E-mail envoyé ! Ouvrez le lien reçu pour choisir un nouveau mot de passe
                     (pensez à vérifier vos spams).
@@ -293,7 +295,7 @@ export function AuthScreen({
                       type="button"
                       onClick={() => void handleGoogleLogin()}
                       disabled={loading}
-                      className="w-full inline-flex items-center justify-center gap-2.5 min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer"
+                      className="w-full inline-flex items-center justify-center gap-2.5 min-h-[48px] px-5 py-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-zinc-800 active:scale-[0.99] disabled:opacity-60 transition-all cursor-pointer"
                     >
                       <svg
                         className="w-4 h-4 shrink-0"
@@ -321,9 +323,11 @@ export function AuthScreen({
                     </button>
 
                     <div className="relative my-5 flex items-center">
-                      <div className="flex-1 border-t border-slate-200" />
-                      <span className="px-3 text-xs text-slate-400">ou avec un e-mail</span>
-                      <div className="flex-1 border-t border-slate-200" />
+                      <div className="flex-1 border-t border-slate-200 dark:border-zinc-800" />
+                      <span className="px-3 text-xs text-slate-400 dark:text-zinc-500">
+                        ou avec un e-mail
+                      </span>
+                      <div className="flex-1 border-t border-slate-200 dark:border-zinc-800" />
                     </div>
                   </>
                 )}
@@ -334,7 +338,7 @@ export function AuthScreen({
                     <div>
                       <label
                         htmlFor="auth-fullname"
-                        className="block text-xs font-medium text-slate-700 mb-1.5"
+                        className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1.5"
                       >
                         Nom complet
                       </label>
@@ -347,7 +351,7 @@ export function AuthScreen({
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Ex. Aminata Diallo"
-                        className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-colors"
+                        className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-base sm:text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-colors"
                       />
                     </div>
                   )}
@@ -355,7 +359,7 @@ export function AuthScreen({
                   <div>
                     <label
                       htmlFor="auth-email"
-                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                      className="block text-xs font-medium text-slate-700 dark:text-zinc-300 mb-1.5"
                     >
                       Adresse e-mail
                     </label>
@@ -367,7 +371,7 @@ export function AuthScreen({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="exemple@gmail.com"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-colors"
+                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-base sm:text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-colors"
                     />
                   </div>
 
@@ -376,7 +380,7 @@ export function AuthScreen({
                       <div className="flex items-center justify-between mb-1.5">
                         <label
                           htmlFor="auth-password"
-                          className="block text-xs font-medium text-slate-700"
+                          className="block text-xs font-medium text-slate-700 dark:text-zinc-300"
                         >
                           Mot de passe
                         </label>
@@ -384,7 +388,7 @@ export function AuthScreen({
                           <button
                             type="button"
                             onClick={() => switchMode('reset')}
-                            className="text-xs font-medium text-emerald-700 hover:underline cursor-pointer"
+                            className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                           >
                             Mot de passe oublié ?
                           </button>
@@ -400,7 +404,7 @@ export function AuthScreen({
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder={mode === 'signup' ? 'Au moins 6 caractères' : '••••••••'}
-                          className="w-full min-h-[46px] pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-200 bg-white text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-colors"
+                          className="w-full min-h-[46px] pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-base sm:text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-colors"
                         />
                         <button
                           type="button"
@@ -410,7 +414,7 @@ export function AuthScreen({
                               ? 'Masquer le mot de passe'
                               : 'Afficher le mot de passe'
                           }
-                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 cursor-pointer"
                         >
                           {showPassword ? (
                             <EyeOff className="w-4 h-4" />
@@ -449,14 +453,14 @@ export function AuthScreen({
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="w-full mt-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                    className="w-full mt-4 py-2 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 cursor-pointer"
                   >
                     Retour à la connexion
                   </button>
                 )}
 
                 {mode === 'signup' && (
-                  <p className="text-[11px] text-slate-500 leading-relaxed mt-4 text-center">
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed mt-4 text-center">
                     Votre compte est actif immédiatement dès l'inscription. Un e-mail de
                     confirmation facultatif pourra être envoyé pour sécuriser votre adresse.
                   </p>
@@ -466,12 +470,12 @@ export function AuthScreen({
           </div>
 
           {/* 6 Subjects Preview Strip */}
-          <section className="mt-14 pt-10 border-t border-slate-200">
+          <section className="mt-14 pt-10 border-t border-slate-200 dark:border-zinc-800">
             <div className="flex items-baseline justify-between gap-4 mb-6">
-              <h2 className="font-display text-lg font-semibold text-slate-900">
+              <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-zinc-100">
                 Les matières principales
               </h2>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-500 dark:text-zinc-400">
                 6 disciplines · Textes, images et PDF
               </span>
             </div>
@@ -479,14 +483,14 @@ export function AuthScreen({
               {DEFAULT_SUBJECTS.map((subject) => (
                 <div
                   key={subject.id}
-                  className="rounded-xl border border-slate-200/90 bg-white p-4 flex flex-col gap-3"
+                  className="rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 flex flex-col gap-3"
                 >
                   <SubjectIcon icon={subject.icon} color={subject.color} size="md" />
                   <div>
-                    <p className="font-display text-sm font-semibold text-slate-900">
+                    <p className="font-display text-sm font-semibold text-slate-900 dark:text-zinc-100">
                       {subject.name}
                     </p>
-                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2 leading-snug">
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 line-clamp-2 leading-snug">
                       {subject.description.split(':')[0]}
                     </p>
                   </div>
@@ -497,8 +501,8 @@ export function AuthScreen({
         </div>
       </main>
 
-      <footer className="border-t border-slate-200/80 py-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+      <footer className="border-t border-slate-200/80 dark:border-zinc-800 py-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-zinc-400">
           <span>DSP DASP — Application d'étude</span>
           <span>Paiement Wave vérifié : {WAVE_PHONE_DISPLAY}</span>
         </div>

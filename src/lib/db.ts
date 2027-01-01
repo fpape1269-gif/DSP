@@ -29,6 +29,7 @@ import type {
   Lesson,
   LessonContent,
   LessonFileRecord,
+  LessonReferenceQuestion,
   MediaAttachment,
   PaymentRecord,
   Subject,
@@ -198,6 +199,23 @@ export async function updateUserLastLesson(
       lastSubjectId: clampString(subjectId, LIMITS.idMax),
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateUserDisplayName(uid: string, displayName: string): Promise<string> {
+  const cleanName = clampString(displayName, LIMITS.displayNameMax);
+  if (!cleanName) {
+    throw new Error('Veuillez saisir un nom valide.');
+  }
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      displayName: cleanName,
+      updatedAt: serverTimestamp(),
+    });
+    return cleanName;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -373,6 +391,7 @@ export async function saveLessonWithContent(params: {
   body: string;
   images: MediaAttachment[];
   pdfs: MediaAttachment[];
+  aiQuestions?: LessonReferenceQuestion[];
 }): Promise<Lesson> {
   const id = params.isNew
     ? makeUniqueId(sanitizeId(params.title, 'lecon').slice(0, 28))
@@ -393,6 +412,15 @@ export async function saveLessonWithContent(params: {
     url: pdf.url.trim().slice(0, LIMITS.urlMax),
   }));
 
+  const safeAiQuestions = (params.aiQuestions ?? [])
+    .map((item) => ({
+      id: sanitizeId(item.id || makeUniqueId('qa'), 'qa'),
+      question: clampString(item.question || '', LIMITS.aiQuestionMax),
+      answer: clampString(item.answer || '', LIMITS.aiAnswerMax),
+    }))
+    .filter((item) => item.question.length > 0)
+    .slice(0, LIMITS.maxAiQuestions);
+
   const metaFields = {
     subjectId: sanitizeId(params.subjectId, 'matiere'),
     title: clampString(params.title, LIMITS.lessonTitleMax),
@@ -410,6 +438,7 @@ export async function saveLessonWithContent(params: {
     body: params.body.slice(0, LIMITS.lessonBodyMax),
     images: safeImages,
     pdfs: safePdfs,
+    aiQuestions: safeAiQuestions,
     updatedAt: serverTimestamp(),
   };
 
@@ -727,6 +756,7 @@ export async function seedSampleLessons(authorId: string): Promise<void> {
         body: sample.body,
         images: [],
         pdfs: [],
+        aiQuestions: [],
         updatedAt: serverTimestamp(),
       });
     }

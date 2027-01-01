@@ -17,6 +17,9 @@ export const LIMITS = {
   mediaTitleMax: 200,
   maxImages: 20,
   maxPdfs: 10,
+  maxAiQuestions: 30,
+  aiQuestionMax: 500,
+  aiAnswerMax: 600,
   fileNameMax: 200,
   mimeTypeMax: 150,
   maxUploadBytes: 4 * 1024 * 1024, // 4 MB native Firestore upload limit
