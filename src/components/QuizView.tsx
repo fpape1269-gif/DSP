@@ -17,6 +17,7 @@ import {
 import type { AccessSummary } from '../lib/access';
 import { fetchLessonContent } from '../lib/db';
 import { htmlToPlainText } from '../lib/documentHtml';
+import { evaluateLocalAnswer, generateLocalQuiz } from '../lib/localQuizEngine';
 import type { HistoryItem, Lesson, Subject } from '../lib/types';
 
 type QuizMode = 'mcq' | 'open' | 'mixed';
@@ -88,6 +89,7 @@ export function QuizView({
   // Current question input states
   const [openDraft, setOpenDraft] = useState<string>('');
   const [evaluating, setEvaluating] = useState<boolean>(false);
+  const [usingLocalMode, setUsingLocalMode] = useState<boolean>(false);
 
   const filteredLessons = useMemo(() => {
     if (selectedSubjectId === 'all') return publishedLessons;
@@ -156,18 +158,55 @@ export function QuizView({
       setLessonPlainText(plainText);
       const subjectName = subjectById[lesson.subjectId]?.name || 'Cours';
 
-      const response = await fetch('/api/quiz/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const runLocalFallback = () => {
+        const localQuestions = generateLocalQuiz({
           lessonTitle: lesson.title,
           subjectName,
           lessonContent: plainText,
           mode,
           count: questionCount,
           difficulty,
-        }),
-      });
+        });
+        if (localQuestions.length === 0) {
+          throw new Error(
+            'Cette leçon ne contient pas encore assez de phrases exploitables pour créer des questions.',
+          );
+        }
+        setUsingLocalMode(true);
+        setQuestions(localQuestions);
+        setPhase('active');
+      };
+
+      let response: Response | null = null;
+      try {
+        response = await fetch('/api/quiz/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lessonTitle: lesson.title,
+            subjectName,
+            lessonContent: plainText,
+            mode,
+            count: questionCount,
+            difficulty,
+          }),
+        });
+      } catch {
+        // Offline or static host without backend API
+        runLocalFallback();
+        return;
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      const isStaticHostMissingApi =
+        response.status === 404 ||
+        response.status === 405 ||
+        !contentType.toLowerCase().includes('application/json');
+
+      if (isStaticHostMissingApi) {
+        runLocalFallback();
+        return;
+      }
 
       const data = (await response.json().catch(() => ({}))) as {
         questions?: QuizQuestion[];
@@ -175,16 +214,12 @@ export function QuizView({
       };
 
       if (!response.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
-        if ((response.status === 404 || response.status === 405) && !data.error) {
-          throw new Error(
-            "Le Quiz IA nécessite le serveur de l'application (il n'est pas disponible sur l'hébergement statique GitHub Pages).",
-          );
-        }
         throw new Error(
           data.error || "Impossible de générer les questions pour cette leçon pour le moment.",
         );
       }
 
+      setUsingLocalMode(false);
       setQuestions(data.questions);
       setPhase('active');
     } catch (err) {
@@ -227,17 +262,58 @@ export function QuizView({
     setErrorMsg(null);
     setEvaluating(true);
     try {
-      const response = await fetch('/api/quiz/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lessonTitle: activeLesson?.title || '',
-          lessonContent: lessonPlainText,
-          question: currentQuestion.question,
+      const applyLocalEvaluation = () => {
+        const result = evaluateLocalAnswer({
           expectedAnswer: currentQuestion.expectedAnswer,
           userAnswer: trimmed,
-        }),
-      });
+          sourceExcerpt: currentQuestion.sourceExcerpt,
+        });
+        const record: AnswerRecord = {
+          questionId: currentQuestion.id,
+          userText: trimmed,
+          isCorrect: result.isCorrect,
+          score: result.score,
+          feedback: result.feedback,
+          correction: result.correction,
+        };
+        setAnswers((prev) => ({ ...prev, [currentQuestion.id]: record }));
+      };
+
+      if (usingLocalMode) {
+        applyLocalEvaluation();
+        return;
+      }
+
+      let response: Response | null = null;
+      try {
+        response = await fetch('/api/quiz/evaluate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lessonTitle: activeLesson?.title || '',
+            lessonContent: lessonPlainText,
+            question: currentQuestion.question,
+            expectedAnswer: currentQuestion.expectedAnswer,
+            userAnswer: trimmed,
+          }),
+        });
+      } catch {
+        setUsingLocalMode(true);
+        applyLocalEvaluation();
+        return;
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      const isStaticHostMissingApi =
+        response.status === 404 ||
+        response.status === 405 ||
+        !contentType.toLowerCase().includes('application/json');
+
+      if (isStaticHostMissingApi) {
+        setUsingLocalMode(true);
+        applyLocalEvaluation();
+        return;
+      }
 
       const data = (await response.json().catch(() => ({}))) as {
         isCorrect?: boolean;
@@ -248,11 +324,6 @@ export function QuizView({
       };
 
       if (!response.ok) {
-        if ((response.status === 404 || response.status === 405) && !data.error) {
-          throw new Error(
-            "La correction IA nécessite le serveur de l'application (elle n'est pas disponible sur l'hébergement statique GitHub Pages).",
-          );
-        }
         throw new Error(data.error || "Impossible d'évaluer votre réponse.");
       }
 
@@ -623,6 +694,11 @@ export function QuizView({
                 Question {currentIndex + 1} / {questions.length}
               </span>
             </div>
+            {usingLocalMode && (
+              <p className="text-[11px] text-slate-500">
+                Questions générées directement depuis le texte de la leçon.
+              </p>
+            )}
             <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
               <div
                 className="h-full bg-emerald-600 transition-all duration-300"
